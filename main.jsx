@@ -5301,6 +5301,8 @@ function CheckinPanel({ participants, vaccinationDates, onChanged, adminRole }) 
   const [retryScan, setRetryScan] = useState(null)
   const scannerRef = useRef(null)
   const scannerBusyRef = useRef(false)
+  const lastScanRef = useRef(null)
+  const scannerRunRef = useRef(0)
   const selectedParticipants = participants
     .filter(item => String(item.vaccination_date_id) === String(dateId))
     .map(item => ({ ...item, ...(participantOverrides[item.id] || {}) }))
@@ -5350,7 +5352,10 @@ function CheckinPanel({ participants, vaccinationDates, onChanged, adminRole }) 
     : []
   const displayedResults = query.trim().length >= 2 ? searchResults : quickFilterResults
 
-  useEffect(() => () => { scannerRef.current?.stop?.().catch(() => {}) }, [])
+  useEffect(() => () => {
+    scannerRunRef.current += 1
+    scannerRef.current?.stop?.().catch(() => {})
+  }, [])
   useEffect(() => {
     if (dateId || !vaccinationDates.length) return
     const today = new Date().toISOString().slice(0, 10)
@@ -5427,34 +5432,60 @@ function CheckinPanel({ participants, vaccinationDates, onChanged, adminRole }) 
   }
   async function startScanner() {
     if (!dateId) return setFeedback('Bitte wählen Sie zuerst einen Impftermin.')
-    if (scannerActive || (candidate && candidate.payment_status !== 'bezahlt' && !candidate.checked_in)) return
+    if (scannerActive || actionId || (candidate && candidate.payment_status !== 'bezahlt' && !candidate.checked_in)) return
     setCandidate(null)
     setRetryScan(null)
     setQrImage('')
+    setQuery('')
+    setQuickFilter('')
     scannerBusyRef.current = false
+    lastScanRef.current = null
+    const run = ++scannerRunRef.current
     setScannerActive(true)
     setFeedback('Kamera wird gestartet …')
     requestAnimationFrame(async () => {
       try {
         const { Html5Qrcode } = await import('html5-qrcode')
+        if (run !== scannerRunRef.current) return
         const scanner = new Html5Qrcode('checkin-scanner')
         scannerRef.current = scanner
-        await scanner.start({ facingMode: 'environment' }, { fps: 8, qrbox: { width: 230, height: 230 } }, async token => {
+        await scanner.start({ facingMode: 'environment' }, { fps: 8, qrbox: { width: 230, height: 230 } }, async value => {
+          if (scannerRef.current !== scanner) return
+          const token = parseCheckinToken(value)
+          if (!token) return
+          const now = performance.now()
+          const last = lastScanRef.current
+          if (last?.token === token && now - last.seenAt < 1200) {
+            last.seenAt = now
+            return
+          }
           if (scannerBusyRef.current) return
+          lastScanRef.current = { token, seenAt: now }
           scannerBusyRef.current = true
-          await scanner.stop().catch(() => {})
-          scannerRef.current = null
-          setScannerActive(false)
+          setCandidate(null)
           await loadScannedParticipant(token)
         }, () => {})
-        setFeedback('Kamera bereit. Bitte den QR-Code in den Scanrahmen halten.')
+        if (run !== scannerRunRef.current) {
+          await scanner.stop().catch(() => {})
+          return
+        }
+        if (!scannerBusyRef.current) setFeedback('Kamera bereit. Bitte den QR-Code in den Scanrahmen halten.')
       } catch {
+        if (run !== scannerRunRef.current) return
         scannerRef.current = null
         scannerBusyRef.current = false
         setScannerActive(false)
         setFeedback('Kamera konnte nicht gestartet werden. Bitte den Kamerazugriff für diese Seite erlauben und den Scanner erneut starten.')
       }
     })
+  }
+
+  function closeScanner() {
+    scannerRunRef.current += 1
+    scannerRef.current?.stop?.().catch(() => {})
+    scannerRef.current = null
+    scannerBusyRef.current = false
+    setScannerActive(false)
   }
 
   async function loadScannedParticipant(token) {
@@ -5468,6 +5499,7 @@ function CheckinPanel({ participants, vaccinationDates, onChanged, adminRole }) 
       const result = await response.json().catch(() => ({}))
       if (!response.ok || !result.participant) {
         setCandidate(null)
+        scannerBusyRef.current = false
         setFeedback(
           result.error === 'Der Teilnehmer gehört nicht zu diesem Impftermin.'
             ? result.error
@@ -5480,6 +5512,7 @@ function CheckinPanel({ participants, vaccinationDates, onChanged, adminRole }) 
       const scannedParticipant = { ...result.participant, checkin_token: token }
       setCandidate(scannedParticipant)
       if (scannedParticipant.checked_in) {
+        scannerBusyRef.current = false
         setFeedback(
           scannedParticipant.payment_status === 'bezahlt'
             ? 'Dieser Teilnehmer wurde bereits eingecheckt.'
@@ -5634,9 +5667,9 @@ function CheckinPanel({ participants, vaccinationDates, onChanged, adminRole }) 
   return <section className="card checkin-panel">
     <div className="checkin-head"><div><span>QR-CHECK-IN</span><h2>Teilnehmer-Check-in am Impftermin</h2></div></div>
     <div className="checkin-control-deck">
-      <label className="checkin-date-control"><span>Aktiver Impftermin</span><select value={dateId} onChange={event => { setDateId(event.target.value); setQuery(''); setQuickFilter(''); setSearchResults([]); setCandidate(null); setQrImage(''); setFeedback(''); scannerBusyRef.current = false }}><option value="">Impftermin auswählen</option>{vaccinationDates.map(date => <option key={date.id} value={date.id}>{date.title} · {date.date}</option>)}</select></label>
+      <label className="checkin-date-control"><span>Aktiver Impftermin</span><select value={dateId} disabled={scannerActive || Boolean(actionId)} onChange={event => { setDateId(event.target.value); setQuery(''); setQuickFilter(''); setSearchResults([]); setCandidate(null); setQrImage(''); setFeedback(''); scannerBusyRef.current = false }}><option value="">Impftermin auswählen</option>{vaccinationDates.map(date => <option key={date.id} value={date.id}>{date.title} · {date.date}</option>)}</select></label>
       {dateId && <div className="checkin-live-stats" aria-label="Live-Statistik des ausgewählten Impftermins">
-        {liveStats.map(stat => <button type="button" key={stat.label} className={`checkin-live-stat ${stat.tone}${quickFilter === stat.filter ? ' active' : ''}`} aria-pressed={quickFilter === stat.filter} onClick={() => { setQuickFilter(stat.filter); setQuery(''); setSearchResults([]); setCandidate(null); setQrImage('') }}>
+        {liveStats.map(stat => <button type="button" key={stat.label} className={`checkin-live-stat ${stat.tone}${quickFilter === stat.filter ? ' active' : ''}`} disabled={scannerActive} aria-pressed={quickFilter === stat.filter} onClick={() => { setQuickFilter(stat.filter); setQuery(''); setSearchResults([]); setCandidate(null); setQrImage('') }}>
           <span><b aria-hidden="true">{stat.icon}</b>{stat.label}</span>
           <strong>{Number(stat.value).toLocaleString('de-DE')}</strong>
         </button>)}
@@ -5650,9 +5683,9 @@ function CheckinPanel({ participants, vaccinationDates, onChanged, adminRole }) 
       <div className="checkin-operation-bar">
         <div className="checkin-operation-copy"><strong>Teilnehmer finden</strong><span>Per QR-Code oder Direktsuche</span></div>
         <div className="checkin-actions">
-          <button className="primary" type="button" onClick={startScanner}>QR-Code scannen</button>
+          {!scannerActive && <button className="primary" type="button" onClick={startScanner}>QR-Code scannen</button>}
           {retryScan?.dateId === dateId && <button className="small" type="button" onClick={() => loadScannedParticipant(retryScan.token)}>Scan erneut prüfen</button>}
-          <input aria-label="Teilnehmer nach Name, E-Mail, Telefon oder TSK suchen" value={query} onChange={event => { setQuery(event.target.value); setQuickFilter('') }} placeholder="Name, E-Mail, Telefon oder TSK suchen..." />
+          <input aria-label="Teilnehmer nach Name, E-Mail, Telefon oder TSK suchen" disabled={scannerActive} value={query} onChange={event => { setQuery(event.target.value); setQuickFilter('') }} placeholder="Name, E-Mail, Telefon oder TSK suchen..." />
         </div>
       </div>
       <div className="checkin-search-state" aria-live="polite">
@@ -5694,7 +5727,7 @@ function CheckinPanel({ participants, vaccinationDates, onChanged, adminRole }) 
         </article>)}
       </div>
     </>}
-    {scannerActive && <div className="checkin-scanner-wrap"><div id="checkin-scanner" /><button className="ghost" type="button" onClick={async () => { await scannerRef.current?.stop?.().catch(() => {}); scannerRef.current = null; scannerBusyRef.current = false; setScannerActive(false) }}>Scanner schließen</button></div>}
+    {scannerActive && <div className="checkin-scanner-wrap"><div id="checkin-scanner" /><button className="ghost" type="button" onClick={closeScanner}>Scanner schließen</button></div>}
     {candidate && candidate.payment_status !== 'bezahlt' && !candidate.checked_in && (
       <div className="checkin-payment-warning" role="dialog" aria-modal="true" aria-labelledby="checkin-payment-warning-title">
         <div>
