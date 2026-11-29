@@ -6,6 +6,7 @@ import {previewCheckin, requestCheckin, saveCheckin} from './checkin-session.js'
 import ClubMemberManagement from './ClubMemberManagement.jsx'
 import MembershipTariff, { tariffContext } from './MembershipTariff.jsx'
 import { deleteParticipantRegistration } from './participant-delete.js'
+import { fetchAppointmentParticipants } from './appointment-participants.js'
 import { MailCampaign, MailTestPanel } from './MailAdmin.jsx'
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
@@ -5983,6 +5984,9 @@ function AdminDashboard({ onLogout, logoutError, adminContext }) {
   const [q, setQ] = useState('')
   const [statusFilter, setStatusFilter] = useState('all')
   const [participantDateId, setParticipantDateId] = useState('')
+  const [appointmentRoster, setAppointmentRoster] = useState(null)
+  const [rosterRevision, setRosterRevision] = useState(0)
+  const participantManagementActive = activeAdminSection === 'participants'
   const [loading, setLoading] = useState(true)
   const [mailDialogOpen, setMailDialogOpen] = useState(false)
   const [campaignKind, setCampaignKind] = useState('appointment-change')
@@ -6429,12 +6433,14 @@ setClubs(clubData || [])
     if (hasSupabase) {
 const clubId = adminClubId
 
-const { data, error } = await supabase
-  .from('participants')
-  .select('*')
-  .eq('club_id', clubId)
-  .order('created_at', { ascending: false })
-      if (!error) setParticipants(data || [])
+      if (!participantManagementActive) {
+        const { data, error } = await supabase
+          .from('participants')
+          .select('*')
+          .eq('club_id', clubId)
+          .order('created_at', { ascending: false })
+        if (!error) setParticipants(data || [])
+      }
       const { data: dates, error: datesError } = await supabase
   .from('vaccination_dates')
   .select('*')
@@ -6513,7 +6519,9 @@ setIsVaccinationDay(
     setDateFeedback(restoring ? 'Impftermin wurde wiederhergestellt.' : 'Impftermin wurde archiviert.')
     await load()
   }
-  useEffect(()=>{ load() }, [])
+  useEffect(() => {
+    if (!participantManagementActive || !vaccinationDates.length) load()
+  }, [participantManagementActive, adminClubId])
   useEffect(() => {
     if (!dashboardClubId) return undefined
     const intervalId = window.setInterval(() => {
@@ -6537,15 +6545,14 @@ setIsVaccinationDay(
     else if (paid && result.alreadyProcessed) alert('Die Zahlung ist bereits als bezahlt verbucht.')
     else alert('Der Zahlungsstatus wurde erfolgreich gespeichert.')
   } else {
-    const list = participants.map(p =>
+    const list = JSON.parse(localStorage.getItem('participants') || '[]').map(p =>
       p.id === id ? { ...p, payment_status: paid ? 'bezahlt' : 'offen' } : p
     )
     localStorage.setItem('participants', JSON.stringify(list))
     setParticipants(list)
-    return
   }
 
-  load()
+  setRosterRevision(current => current + 1)
 }
   async function recoverConfirmation(participant) {
     if (!window.confirm(`Bestätigung für ${participant.firstname} ${participant.lastname} nachholen? Bereits versendete oder unklare Nachrichten werden nicht erneut gesendet.`)) return
@@ -6602,7 +6609,7 @@ setIsVaccinationDay(
 .eq('club_id', clubId)
   if (!error) {
     setEditingParticipant(null)
-    load()
+    setRosterRevision(current => current + 1)
   }
 }
   async function deleteParticipant(id) {
@@ -6615,7 +6622,7 @@ setIsVaccinationDay(
       setParticipants(current => current.filter(participant => String(participant.id) !== String(id)))
       if (editingParticipant?.id === id) setEditingParticipant(null)
       setParticipantDeleteFeedback({ error: false, message: 'Die ausgewählte Anmeldung und ihre zugehörigen Versanddaten wurden gelöscht.' })
-      await load()
+      setRosterRevision(current => current + 1)
     } catch (error) {
       setParticipantDeleteFeedback({ error: true, message: error.message })
     } finally { setDeletingParticipantId(null) }
@@ -6634,9 +6641,27 @@ setIsVaccinationDay(
     ? bindingParticipants.filter(participant => String(participant.vaccination_date_id) === String(activeDashboardAppointment.id))
     : []
   const participantDate = activeVaccinationDates.find(date => String(date.id) === participantDateId)
-  const appointmentParticipants = participantDate
-    ? activeParticipants.filter(p => String(p.vaccination_date_id) === participantDateId)
-    : []
+  const rosterKey = participantManagementActive && participantDate
+    ? JSON.stringify([adminClubId, participantDateId, rosterRevision])
+    : null
+  useEffect(() => {
+    if (!rosterKey) return
+    const controller = new AbortController()
+    const readRoster = async () => {
+      try {
+        const rows = hasSupabase
+          ? await fetchAppointmentParticipants(supabase, { clubId: adminClubId, appointmentId: participantDateId, signal: controller.signal })
+          : JSON.parse(localStorage.getItem('participants') || '[]').filter(p => String(p.vaccination_date_id) === participantDateId)
+        if (!controller.signal.aborted) setAppointmentRoster({ key: rosterKey, rows })
+      } catch {
+        if (!controller.signal.aborted) setAppointmentRoster({ key: rosterKey, error: true })
+      }
+    }
+    readRoster()
+    return () => controller.abort()
+  }, [rosterKey, adminClubId, participantDateId])
+  const currentRoster = rosterKey && appointmentRoster?.key === rosterKey ? appointmentRoster : null
+  const appointmentParticipants = currentRoster?.rows || []
   const filtered = appointmentParticipants.filter(p => {
   const matchesSearch = `${p.firstname} ${p.lastname} ${p.city} ${p.email} ${p.tsk_number || ''}`.toLowerCase().includes(q.toLowerCase())
   const matchesStatus =
@@ -7462,14 +7487,17 @@ doc.text(`Impftermin: ${v.title} - ${v.date}`, 14, 40)
   >
     <label className="participant-date-control">
       Impftermin
-      <select value={participantDate?.id ?? ''} onChange={event => setParticipantDateId(event.target.value)} disabled={loading}>
+      <select value={participantDate?.id ?? ''} onChange={event => {
+        setAppointmentRoster(null)
+        setParticipantDateId(event.target.value)
+      }} disabled={loading}>
         <option value="">Impftermin auswählen</option>
         {activeVaccinationDates.map(date => (
           <option key={date.id} value={date.id}>{date.title} · {formatGermanVaccinationDate(date.date)}</option>
         ))}
       </select>
     </label>
-    {participantDate && <>
+    {currentRoster?.rows && <>
     <div className="search" style={{ flex: '1' }}>
       <Search size={18} />
       <input
@@ -7505,6 +7533,10 @@ doc.text(`Impftermin: ${v.title} - ${v.date}`, 14, 40)
     <p>Lade...</p>
   ) : !participantDate ? (
     <p>{activeVaccinationDates.length ? 'Bitte wählen Sie einen Impftermin aus, um die Teilnehmer anzuzeigen.' : 'Es sind keine Impftermine verfügbar.'}</p>
+  ) : !currentRoster ? (
+    <p role="status">Teilnehmer für diesen Impftermin werden geladen …</p>
+  ) : currentRoster.error ? (
+    <p role="alert">Die Teilnehmerliste konnte nicht vollständig geladen werden. <button className="small" type="button" onClick={() => setRosterRevision(current => current + 1)}>Erneut laden</button></p>
   ) : !filtered.length ? (
     <p>Für diesen Impftermin wurden mit den aktuellen Filtern keine Teilnehmer gefunden.</p>
   ) : (
