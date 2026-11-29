@@ -68,6 +68,13 @@ try {
   assert.equal(cashResult.code,200)
   assert.equal(cashResult.body.participant.checked_in,true)
   assert.equal(cashResult.body.participant.payment_status,'bezahlt')
+  const statusRequest={action:'participant-status',participantId:cashPreview.body.participant.id,vaccinationDateId:date}
+  const storedStatus=await request(statusRequest,'staff')
+  assert.equal(storedStatus.code,200)
+  assert.equal(storedStatus.body.participant.checked_in,true)
+  assert.equal(storedStatus.body.participant.payment_status,'bezahlt')
+  assert.equal((await request({...statusRequest,vaccinationDateId:date2})).code,404)
+  assert.equal((await request(statusRequest,null)).code,401)
   assert.equal((await request({action:'typo',token:p.checkin_token,vaccinationDateId:date})).code,400)
   await pg.query('update vaccination_dates set archived=true where id=$1',[date])
   assert.equal((await request({action:'qr-resolve',token:url})).code,409)

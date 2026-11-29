@@ -2,7 +2,7 @@ import { saveVaccinationDate, vaccinationDateError } from './vaccination-date-sa
 import ParticipantManagement from './ParticipantManagement.jsx'
 import QrCheckinLanding from './QrCheckinLanding.jsx'
 import {parseCheckinToken,makeCheckinUrl} from './checkin-links.js'
-import {previewCheckin, requestCheckin} from './checkin-session.js'
+import {previewCheckin, requestCheckin, saveCheckin} from './checkin-session.js'
 import ClubMemberManagement from './ClubMemberManagement.jsx'
 import MembershipTariff, { tariffContext } from './MembershipTariff.jsx'
 import { deleteParticipantRegistration } from './participant-delete.js'
@@ -5367,11 +5367,9 @@ function CheckinPanel({ participants, vaccinationDates, onChanged, adminRole }) 
     setSearching(true)
     const timeoutId = window.setTimeout(async () => {
       try {
-        const { data: { session } } = await supabase.auth.getSession()
-        const response = await fetch('/api/checkin', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session?.access_token || ''}` },
-          body: JSON.stringify({ action: 'search-participants', vaccinationDateId: dateId, query: trimmedQuery })
+        const response = await requestCheckin({
+          auth: supabase.auth, readOnly: true,
+          body: { action: 'search-participants', vaccinationDateId: dateId, query: trimmedQuery }
         })
         const result = await response.json()
         if (!active) return
@@ -5382,10 +5380,10 @@ function CheckinPanel({ participants, vaccinationDates, onChanged, adminRole }) 
         }
         setSearchResults(result.participants || [])
         setFeedback('')
-      } catch {
+      } catch (error) {
         if (active) {
           setSearchResults([])
-          setFeedback('Teilnehmersuche derzeit nicht möglich.')
+          setFeedback(error.message || 'Teilnehmersuche derzeit nicht möglich.')
         }
       } finally {
         if (active) setSearching(false)
@@ -5504,8 +5502,8 @@ function CheckinPanel({ participants, vaccinationDates, onChanged, adminRole }) 
     if (!participant || !dateId || actionId) return false
     setActionId(participant.id)
     try {
-      const response = await requestCheckin({
-        auth: supabase.auth,
+      const { ok, result } = await saveCheckin({
+        auth: supabase.auth, participantId: participant.id,
         body: {
           action: 'qr-checkin',
           token: participant.checkin_token,
@@ -5514,25 +5512,14 @@ function CheckinPanel({ participants, vaccinationDates, onChanged, adminRole }) 
           allowOpenPayment
         }
       })
-      const result = await response.json().catch(() => ({}))
-      if (!response.ok) {
+      if (!ok) {
         if (result.participant) setCandidate({ ...participant, ...result.participant })
-        const knownStatusMessage = [
-          'Dieser Teilnehmer wurde bereits eingecheckt.',
-          'Achtung: Die Teilnahmegebühr dieses Teilnehmers ist noch offen.'
-        ].includes(result.error)
-        setFeedback(
-          response.status === 401 || response.status === 403
-            ? 'Keine Berechtigung für diesen Check-in.'
-            : knownStatusMessage
-              ? result.error
-              : 'Der Teilnehmer konnte nicht eingecheckt werden.'
-        )
+        setFeedback(result.error || 'Der Teilnehmer konnte nicht eingecheckt werden.')
         return false
       }
       setFeedback(
-        result.warning || (checkedInValue && result.receipt?.issued
-          ? `${successMessage} Die Quittung ${result.receipt.number} wurde versendet.`
+        result.warning || (checkedInValue && result.receipt?.queued
+          ? `${successMessage} Die Quittung ist zum Versand vorgemerkt.`
           : checkedInValue ? successMessage : 'Check-in wurde zurückgesetzt.')
       )
       setCandidate({ ...participant, ...result.participant })
@@ -5540,7 +5527,7 @@ function CheckinPanel({ participants, vaccinationDates, onChanged, adminRole }) 
         ...current,
         [participant.id]: { ...(current[participant.id] || {}), ...result.participant }
       }))
-      await onChanged()
+      onChanged(result.participant)
       return true
     } catch (error) {
       setFeedback(error.message || 'Der Teilnehmer konnte nicht eingecheckt werden.')
@@ -5555,8 +5542,8 @@ function CheckinPanel({ participants, vaccinationDates, onChanged, adminRole }) 
     if (!participant || !dateId || actionId || !canManagePayments) return
     setActionId(participant.id)
     try {
-      const response = await requestCheckin({
-        auth: supabase.auth,
+      const { ok, result } = await saveCheckin({
+        auth: supabase.auth, participantId: participant.id,
         body: {
           action: 'manual-update',
           participantId: participant.id,
@@ -5565,8 +5552,7 @@ function CheckinPanel({ participants, vaccinationDates, onChanged, adminRole }) 
           checkIn: true
         }
       })
-      const result = await response.json().catch(() => ({}))
-      if (!response.ok) {
+      if (!ok) {
         if (result.participant) {
           setCandidate({ ...participant, ...result.participant })
           setParticipantOverrides(current => ({
@@ -5574,18 +5560,7 @@ function CheckinPanel({ participants, vaccinationDates, onChanged, adminRole }) 
             [participant.id]: { ...(current[participant.id] || {}), ...result.participant }
           }))
         }
-        const knownStatusMessage = [
-          'Diese Zahlung wurde bereits verbucht.',
-          'Dieser Teilnehmer wurde bereits eingecheckt.',
-          'Die Aktion wurde bereits ausgeführt. Bitte Status aktualisieren.'
-        ].includes(result.error)
-        setFeedback(
-          response.status === 401 || response.status === 403
-            ? 'Keine Berechtigung für diesen Check-in.'
-            : knownStatusMessage
-              ? result.error
-              : 'Die Zahlung und der Check-in konnten nicht gespeichert werden.'
-        )
+        setFeedback(result.error || 'Die Zahlung und der Check-in konnten nicht gespeichert werden.')
         return
       }
       setCandidate({ ...participant, ...result.participant })
@@ -5593,8 +5568,8 @@ function CheckinPanel({ participants, vaccinationDates, onChanged, adminRole }) 
         ...current,
         [participant.id]: { ...(current[participant.id] || {}), ...result.participant }
       }))
-      setFeedback(result.warning || 'Die Barzahlung wurde erfasst, der Teilnehmer wurde eingecheckt und die Quittung wurde versendet.')
-      await onChanged()
+      setFeedback(result.warning || (result.receipt?.queued ? 'Bezahlt und eingecheckt. Die Quittung ist zum Versand vorgemerkt.' : 'Bezahlt und eingecheckt.'))
+      onChanged(result.participant)
     } catch (error) {
       setFeedback(error.message || 'Die Zahlung und der Check-in konnten nicht gespeichert werden.')
     } finally {
@@ -5621,24 +5596,24 @@ function CheckinPanel({ participants, vaccinationDates, onChanged, adminRole }) 
     setActionId(participant.id)
     setFeedback('')
     try {
-      const { data: { session } } = await supabase.auth.getSession()
-      const response = await fetch('/api/checkin', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session?.access_token || ''}` },
-        body: JSON.stringify({ action: 'manual-update', participantId: participant.id, vaccinationDateId: dateId, markPaid, checkIn })
+      const { ok, result } = await saveCheckin({
+        auth: supabase.auth, participantId: participant.id,
+        body: { action: 'manual-update', participantId: participant.id, vaccinationDateId: dateId, markPaid, checkIn }
       })
-      const result = await response.json()
-      if (!response.ok) {
+      if (result.participant) {
+        setSearchResults(current => current.map(item =>
+          item.id === participant.id ? { ...item, ...result.participant } : item
+        ))
+        setParticipantOverrides(current => ({
+          ...current,
+          [participant.id]: { ...(current[participant.id] || {}), ...result.participant }
+        }))
+        onChanged(result.participant)
+      }
+      if (!ok) {
         setFeedback(result.error || 'Aktion konnte nicht gespeichert werden.')
         return
       }
-      setSearchResults(current => current.map(item =>
-        item.id === participant.id ? { ...item, ...result.participant } : item
-      ))
-      setParticipantOverrides(current => ({
-        ...current,
-        [participant.id]: { ...(current[participant.id] || {}), ...result.participant }
-      }))
       setFeedback(
         result.warning
           ? result.warning
@@ -5648,7 +5623,6 @@ function CheckinPanel({ participants, vaccinationDates, onChanged, adminRole }) 
             ? 'Teilnehmer wurde als bezahlt markiert.'
             : 'Manueller Check-in wurde gespeichert.'
       )
-      await onChanged()
     } catch {
       setFeedback('Aktion konnte nicht gespeichert werden.')
     } finally {
@@ -5740,7 +5714,7 @@ function CheckinPanel({ participants, vaccinationDates, onChanged, adminRole }) 
         </div>
       </div>
     )}
-    {candidate && (candidate.payment_status === 'bezahlt' || candidate.checked_in) && <div className="checkin-confirm"><div>{qrImage && <img src={qrImage} alt={`QR-Code für ${candidate.firstname} ${candidate.lastname}`} />}<div><strong>{candidate.firstname} {candidate.lastname}</strong><p>{candidate.checked_in ? `Bereits eingecheckt${candidate.checked_in_at ? ` um ${formatCheckinTime(candidate.checked_in_at)} Uhr` : ''}.${candidate.payment_status !== 'bezahlt' ? ' Die Teilnahmegebühr ist weiterhin offen.' : ''}` : 'Noch nicht eingecheckt.'}</p></div></div><div>{candidate.checked_in && <button className="ghost" type="button" disabled={actionId === candidate.id} onClick={() => saveQrCheckin(candidate, false, '', false)}>Zurücksetzen</button>}<button className="ghost" type="button" disabled={actionId === candidate.id} onClick={cancelQrDecision}>Schließen</button></div></div>}
+    {candidate && (candidate.payment_status === 'bezahlt' || candidate.checked_in) && <div className="checkin-confirm"><div>{qrImage && <img src={qrImage} alt={`QR-Code für ${candidate.firstname} ${candidate.lastname}`} />}<div><strong>{candidate.firstname} {candidate.lastname}</strong><p>{candidate.checked_in ? `Bereits eingecheckt${candidate.checked_in_at ? ` um ${formatCheckinTime(candidate.checked_in_at)} Uhr` : ''}.${candidate.payment_status !== 'bezahlt' ? ' Die Teilnahmegebühr ist weiterhin offen.' : ''}` : 'Noch nicht eingecheckt.'}</p></div></div><div>{!candidate.checked_in && candidate.checkin_token && <button className="primary" type="button" disabled={actionId === candidate.id} onClick={() => saveQrCheckin(candidate, false, 'Check-in erfolgreich gespeichert.')}>Teilnehmer einchecken</button>}{candidate.checked_in && <button className="ghost" type="button" disabled={actionId === candidate.id} onClick={() => saveQrCheckin(candidate, false, '', false)}>Zurücksetzen</button>}<button className="ghost" type="button" disabled={actionId === candidate.id} onClick={cancelQrDecision}>Schließen</button></div></div>}
     {feedback && <p className="checkin-feedback" role="status">{feedback}</p>}
   </section>
 }
@@ -7290,7 +7264,7 @@ doc.text(`Impftermin: ${v.title} - ${v.date}`, 14, 40)
         </div>
       </section>
       {activeAdminSection === 'members' && canManageMembers && dashboardClubId && <ClubMemberManagement key={dashboardClubId} clubId={dashboardClubId} />}
-      {activeAdminSection === 'checkin' && <div id="admin-checkin" className="admin-checkin-anchor"><CheckinPanel participants={bindingParticipants} vaccinationDates={activeVaccinationDates} onChanged={load} adminRole={adminContext?.role} /></div>}
+      {activeAdminSection === 'checkin' && <div id="admin-checkin" className="admin-checkin-anchor"><CheckinPanel participants={bindingParticipants} vaccinationDates={activeVaccinationDates} onChanged={updated => setParticipants(current => current.map(participant => participant.id === updated.id ? { ...participant, ...updated } : participant))} adminRole={adminContext?.role} /></div>}
       {activeAdminSection === 'appointments' && <><section className="card admin-appointments-card">
   <h2>Anmeldungen pro Impftermin</h2>
 

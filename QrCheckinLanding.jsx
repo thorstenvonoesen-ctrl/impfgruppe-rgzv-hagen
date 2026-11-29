@@ -1,7 +1,7 @@
 import React,{useEffect,useState} from 'react'
 import {supabase} from './supabase.js'
 import {parseCheckinToken} from './checkin-links.js'
-import {previewCheckin,requestCheckin} from './checkin-session.js'
+import {previewCheckin,saveCheckin} from './checkin-session.js'
 
 // Mounted only after the existing admin login. Resolving a QR never changes attendance.
 export default function QrCheckinLanding({token,onLogout,logoutError}) {
@@ -10,10 +10,8 @@ export default function QrCheckinLanding({token,onLogout,logoutError}) {
   const [busy,setBusy]=useState(false)
   const [canRecordPayment,setCanRecordPayment]=useState(false)
   const parsed=parseCheckinToken(token)
-  async function request(action,extra={},signal) {
-    const body={action,token:parsed,...extra}
-    const send=action==='qr-resolve'?previewCheckin:requestCheckin
-    const response=await send({auth:supabase.auth,body,signal})
+  async function resolveParticipant(signal) {
+    const response=await previewCheckin({auth:supabase.auth,body:{action:'qr-resolve',token:parsed},signal})
     const result=await response.json().catch(()=>({}))
     if(!response.ok)throw new Error(result.error||'Check-in konnte nicht verarbeitet werden.')
     return result
@@ -23,7 +21,7 @@ export default function QrCheckinLanding({token,onLogout,logoutError}) {
     if(!parsed){setMessage('Ungültiger Check-in-QR-Code.');return}
     const controller=new AbortController()
     setMessage('Teilnehmer wird geprüft …')
-    request('qr-resolve',{},controller.signal).then(result=>{
+    resolveParticipant(controller.signal).then(result=>{
       if(controller.signal.aborted)return
       setParticipant(result.participant)
       setCanRecordPayment(result.canRecordPayment === true)
@@ -36,11 +34,15 @@ export default function QrCheckinLanding({token,onLogout,logoutError}) {
     setBusy(true)
     try {
       const vaccinationDateId=participant.vaccination_date_id
-      const result=markPaid
-        ?await request('manual-update',{participantId:participant.id,vaccinationDateId,markPaid:true,checkIn:true})
-        :await request('qr-checkin',{vaccinationDateId,allowOpenPayment:participant.payment_status!=='bezahlt'})
-      setParticipant(current=>({...current,...result.participant}))
-      setMessage(result.warning||(markPaid?'Barzahlung und Check-in gespeichert.':'Check-in erfolgreich gespeichert.'))
+      const body=markPaid
+        ?{action:'manual-update',participantId:participant.id,vaccinationDateId,markPaid:true,checkIn:true}
+        :{action:'qr-checkin',token:parsed,vaccinationDateId,allowOpenPayment:participant.payment_status!=='bezahlt'}
+      const {ok,result}=await saveCheckin({auth:supabase.auth,body,participantId:participant.id})
+      if(result.participant)setParticipant(current=>({...current,...result.participant}))
+      const success=markPaid?'Bezahlt und eingecheckt.':'Check-in erfolgreich gespeichert.'
+      setMessage(ok
+        ? result.warning || (result.receipt?.queued ? `${success} Die Quittung ist zum Versand vorgemerkt.` : success)
+        : result.error || 'Check-in konnte nicht verarbeitet werden.')
     }catch(error){setMessage(error.message)}finally{setBusy(false)}
   }
   return <main className="page"><section className="card" style={{maxWidth:800,margin:'24px auto'}}>

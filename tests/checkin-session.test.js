@@ -1,9 +1,28 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {previewCheckin,requestCheckin} from '../checkin-session.js'
+import {previewCheckin,requestCheckin,saveCheckin} from '../checkin-session.js'
 
 const token='a'.repeat(64)
 const body={action:'qr-preview',token,vaccinationDateId:'date'}
+
+test('an interrupted cash check-in reads the saved state without resending the write',async()=>{
+  const auth={getSession:async()=>({data:{session:{access_token:'valid'}}})}
+  const body={action:'manual-update',participantId:'participant',vaccinationDateId:'date',markPaid:true,checkIn:true}
+  for(const payment_status of ['bezahlt','offen']){
+    const actions=[]
+    const participant={id:'participant',checked_in:payment_status==='bezahlt',payment_status}
+    const result=await saveCheckin({auth,body,participantId:participant.id,fetchRequest:async(_url,options)=>{
+      const payload=JSON.parse(options.body)
+      actions.push(payload.action)
+      if(actions.length===1)throw new TypeError('connection interrupted')
+      assert.deepEqual(payload,{action:'participant-status',participantId:participant.id,vaccinationDateId:'date'})
+      return Response.json({participant})
+    }})
+    assert.equal(result.ok,payment_status==='bezahlt')
+    assert.deepEqual(result.result.participant,participant)
+    assert.deepEqual(actions,['manual-update','participant-status'])
+  }
+})
 test('existing session is reused; a 401 refreshes once with the same participant and appointment',async()=>{
   const requests=[]
   let refreshes=0

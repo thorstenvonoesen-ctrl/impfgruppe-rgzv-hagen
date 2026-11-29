@@ -29,3 +29,35 @@ export async function requestCheckin({ auth, body, signal, fetchRequest = fetch,
   }
   return response
 }
+
+export async function saveCheckin({ auth, body, participantId, fetchRequest = fetch }) {
+  let response
+  try {
+    response = await requestCheckin({ auth, body, fetchRequest })
+    const result = await response.json()
+    if (response.ok && result.participant) return { ok: true, result }
+    if (!response.ok && response.status < 500 && response.status !== 409) {
+      return { ok: false, status: response.status, result }
+    }
+  } catch {
+    // The write may already have reached the server. Read its status before offering another write.
+  }
+
+  try {
+    const status = await requestCheckin({
+      auth, fetchRequest, readOnly: true,
+      body: { action: 'participant-status', participantId, vaccinationDateId: body.vaccinationDateId }
+    })
+    const { participant } = await status.json()
+    if (status.ok && participant?.id === participantId) {
+      const expectedCheckin = body.action === 'qr-checkin' ? (body.checkedIn ?? true) : body.checkIn ? true : undefined
+      const checkinMatches = expectedCheckin === undefined || participant.checked_in === expectedCheckin
+      const paymentMatches = !body.markPaid || participant.payment_status === 'bezahlt'
+      if (checkinMatches && paymentMatches) return { ok: true, result: { participant } }
+      return { ok: false, result: { participant, error: 'Der aktuelle Status wurde geladen. Bitte prüfen Sie Zahlung und Check-in und führen Sie bei Bedarf die passende Aktion aus.' } }
+    }
+  } catch {
+    // Keep the participant visible when the status cannot be read either.
+  }
+  return { ok: false, result: { error: 'Speicherstatus unklar. Bitte Teilnehmer erneut prüfen, bevor Sie die Aktion wiederholen.' } }
+}

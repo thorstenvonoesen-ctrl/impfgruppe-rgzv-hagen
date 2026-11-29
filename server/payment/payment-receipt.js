@@ -132,15 +132,15 @@ async function loadStoredReceipt(supabase, participantId) {
   return data
 }
 
-export async function ensurePaymentReceipt(participantId, { sendEmail = true } = {}) {
+export async function ensurePaymentReceipt(participantId, { sendEmail = true, deferDelivery = false } = {}) {
   const supabase = createAdminSupabase()
   const { error: issueError } = await supabase.rpc('issue_payment_receipt', { target_participant_id: participantId })
   if (issueError) throw issueError
   const receipt = await loadStoredReceipt(supabase, participantId)
-  const pdf = buildPaymentReceiptPdf(receipt)
 
   if (sendEmail && receipt.email && !receipt.receipt_email_sent_at) {
     await enqueueMail({ event_key: `receipt:${receipt.receipt_number}`, club_id: receipt.club_id, appointment_id: receipt.vaccination_date_id, participant_id: participantId, kind: 'receipt', recipient: receipt.email.trim().toLowerCase(), payload: { receipt } }, supabase)
+    if (deferDelivery) return { receipt, queued: true }
     await drainMail({ participantId, db: supabase, limit: 3 })
     const { data: delivery, error } = await supabase.from('mail_deliveries').select('status,sent_at').eq('event_key', `receipt:${receipt.receipt_number}`).single()
     if (error || delivery?.status !== 'sent') throw new Error('Quittung ist zum Versand vorgemerkt.')
@@ -149,7 +149,7 @@ export async function ensurePaymentReceipt(participantId, { sendEmail = true } =
     receipt.receipt_email_sent_at = delivery.sent_at
   }
 
-  return { receipt, pdf }
+  return { receipt, pdf: deferDelivery ? undefined : buildPaymentReceiptPdf(receipt) }
 }
 
 export async function getStoredPaymentReceipt(participantId) {

@@ -1,6 +1,8 @@
 import { createAdminSupabase, getBearerToken } from '../server/_supabase-admin.js'
 import { ensurePaymentReceipt } from '../server/payment/payment-receipt.js'
 import { parseCheckinToken } from '../checkin-links.js'
+import { waitUntil } from '@vercel/functions'
+import { drainMail } from '../server/mail-delivery.js'
 
 const SEARCH_FIELDS = ['firstname', 'lastname', 'email', 'phone', 'tsk_number']
 
@@ -163,7 +165,17 @@ async function searchParticipants(supabase, clubId, selectedVaccinationDateId, r
     .slice(0, 50)
 }
 
-export function createCheckinHandler({createDb=createAdminSupabase,issueReceipt=ensurePaymentReceipt}={}) {
+export function createCheckinHandler({createDb=createAdminSupabase,issueReceipt=ensurePaymentReceipt,scheduleReceipt=()=>{}}={}) {
+async function prepareReceipt(participantId) {
+  try {
+    const { receipt, queued } = await issueReceipt(participantId, { deferDelivery: true })
+    if (queued) scheduleReceipt(participantId)
+    return { issued: true, number: receipt.receipt_number, emailSent: Boolean(receipt.receipt_email_sent_at), queued: Boolean(queued) }
+  } catch {
+    console.error('CHECKIN_RECEIPT_QUEUE_FAILED')
+    return { issued: false, emailSent: false, warning: 'Der Check-in wurde gespeichert. Die Quittung konnte nicht eingeplant werden.' }
+  }
+}
 return async function handler(req, res) {
   res.setHeader('Cache-Control','no-store')
   if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' })
@@ -177,6 +189,21 @@ return async function handler(req, res) {
     }
     const { user, memberships } = authentication
     const { action = 'qr-checkin' } = req.body || {}
+
+    if (action === 'participant-status') {
+      const { participantId, vaccinationDateId } = req.body
+      if (!participantId || !vaccinationDateId) return res.status(400).json({ error: 'Teilnehmer oder Impftermin fehlt.' })
+      const authorization = await getAuthorizedAppointment(supabase, memberships, vaccinationDateId)
+      if (authorization.error) return res.status(authorization.status).json({ error: authorization.error })
+      const { appointment } = authorization
+      const { data, error } = await supabase.from('participants')
+        .select('id, firstname, lastname, vaccination_date_id, payment_status, payment_method, payment_amount, payment_date, checked_in, checked_in_at')
+        .eq('id', participantId).eq('club_id', appointment.club_id).eq('vaccination_date_id', appointment.id)
+        .in('registration_status', ['completed', 'bar_registered']).maybeSingle()
+      if (error) throw error
+      if (!data) return res.status(404).json({ error: 'Teilnehmer nicht gefunden.' })
+      return res.status(200).json({ participant: {...formatQrParticipant(data, appointment), payment_date: data.payment_date} })
+    }
 
     if(action==='qr-resolve') {
       const token=parseCheckinToken(req.body?.token)
@@ -328,13 +355,7 @@ return async function handler(req, res) {
 
       let receipt = null
       if (updated.checked_in && updated.payment_status === 'bezahlt') {
-        try {
-          const result = await issueReceipt(participant.id)
-          receipt = { issued: true, number: result.receipt.receipt_number, emailSent: Boolean(result.receipt.receipt_email_sent_at) }
-        } catch (receiptError) {
-          console.error('PAYMENT_RECEIPT_FAILED', { participantId: participant.id, message: receiptError?.message })
-          receipt = { issued: false, emailSent: false, warning: 'Zahlung und Check-in wurden gespeichert, die Quittung konnte jedoch nicht versendet werden.' }
-        }
+        receipt = await prepareReceipt(participant.id)
       }
       return res.status(200).json({ success: true, participant: updated, receipt, warning: receipt?.warning })
     }
@@ -392,13 +413,7 @@ return async function handler(req, res) {
     if (!updated) return res.status(409).json({ error: 'Dieser Teilnehmer ist bereits eingecheckt.' })
     let receipt = null
     if (checkedIn && updated.payment_status === 'bezahlt') {
-      try {
-        const result = await issueReceipt(participant.id)
-        receipt = { issued: true, number: result.receipt.receipt_number, emailSent: Boolean(result.receipt.receipt_email_sent_at) }
-      } catch (receiptError) {
-        console.error('PAYMENT_RECEIPT_FAILED', { participantId: participant.id, message: receiptError?.message })
-        receipt = { issued: false, emailSent: false, warning: 'Der Check-in wurde gespeichert, die Quittung konnte jedoch nicht versendet werden.' }
-      }
+      receipt = await prepareReceipt(participant.id)
     }
     return res.status(200).json({
       success: true,
@@ -413,4 +428,8 @@ return async function handler(req, res) {
   }
 }
 }
-export default createCheckinHandler()
+export default createCheckinHandler({
+  scheduleReceipt: participantId => waitUntil(drainMail({ participantId, kind: 'receipt', limit: 1 }).catch(() => {
+    console.error('CHECKIN_RECEIPT_BACKGROUND_FAILED')
+  }))
+})
