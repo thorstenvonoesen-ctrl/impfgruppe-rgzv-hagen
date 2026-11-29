@@ -4337,7 +4337,6 @@ window.location.href = `/${slug}`
   )
 }
 function PublicSignup() {
-  const [membershipVerification, setMembershipVerification] = useState(null)
   const [tariffQuote, setTariffQuote] = useState(null)
   const [form, setForm] = useState(emptyForm())
   const [vaccinationDates, setVaccinationDates] = useState([])
@@ -4685,7 +4684,6 @@ useEffect(() => {
           body: JSON.stringify({
             ...formData,
             member_code,
-            membership_proof: membershipVerification?.email === form.email.trim().toLowerCase() && membershipVerification?.appointmentId === form.vaccination_date_id ? membershipVerification.token : undefined,
             vaccination_date_id: form.vaccination_date_id,
             payment_method: paymentMethod
           })
@@ -5008,7 +5006,7 @@ if (!showForm) {
               <span className="participation-fee-notice-icon" aria-hidden="true">!</span>
               <p><strong>Bitte mitbringen</strong><br/>{bringVaccineContainer}</p>
             </aside>
-            <MembershipTariff email={form.email} appointmentId={form.vaccination_date_id} memberCode={form.member_code} onVerification={setMembershipVerification} onQuote={setTariffQuote} />
+            <MembershipTariff email={form.email} appointmentId={form.vaccination_date_id} memberCode={form.member_code} onQuote={setTariffQuote} />
 
           {reuseLookup.status === 'checking' && (
             <p className="signup-reuse-status" role="status">Frühere Anmeldung wird geprüft …</p>

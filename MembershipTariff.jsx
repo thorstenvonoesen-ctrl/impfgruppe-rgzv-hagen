@@ -17,7 +17,7 @@ export default function MembershipTariff({ email='', appointmentId, memberCode='
     if(!response.ok) throw new Error(result.error||'Die E-Mail-Prüfung ist fehlgeschlagen.')
     return result
   }
-  useEffect(()=>{setChallenge(null);setCode('');setProof(null);setMessage('');onVerification(null)},[scope,onVerification])
+  useEffect(()=>{setChallenge(null);setCode('');setProof(null);setMessage('');onVerification?.(null)},[scope,onVerification])
   useEffect(()=>{
     if(!proof || proof.scope!==scope) return
     const timer=setTimeout(()=>{setProof(null);onVerification(null);setMessage('Die E-Mail-Bestätigung ist abgelaufen. Bitte erneut bestätigen.')},Math.max(0,proof.expiresAt-Date.now()))
@@ -48,10 +48,18 @@ export default function MembershipTariff({ email='', appointmentId, memberCode='
       }
     } catch(error){if(scopeRef.current===requestScope) setMessage(error.message)}finally{setBusy(false)}
   }
+  if (showTariff) return <aside className="participation-fee-notice participation-fee-notice-compact" role="note">
+    <span className="participation-fee-notice-icon" aria-hidden="true">!</span>
+    <div>
+      <p><strong>Hinweis für Mitglieder</strong><br/>Aktive Mitglieder erhalten den Mitgliedertarif automatisch, wenn sie ihre hinterlegte E-Mail-Adresse angeben.</p>
+      {message && <p role="status">{message}</p>}
+    </div>
+  </aside>
+
   return <div className="membership-tariff">
-    <p>{showTariff?'Aktive Mitglieder erhalten den Mitgliedertarif automatisch, wenn sie ihre hinterlegte E-Mail-Adresse angeben.':'Für die Änderung oder Korrektur einer bestehenden Anmeldung bestätigen Sie bitte Ihre E-Mail-Adresse.'}</p>
+    <p>Für die Änderung oder Korrektur einer bestehenden Anmeldung bestätigen Sie bitte Ihre E-Mail-Adresse.</p>
     {!appointmentId && <p>Bitte zuerst einen Impftermin auswählen.</p>}
-    <button type="button" className="ghost" disabled={busy||!appointmentId||!email.trim()} onClick={()=>verify('membership-challenge')}>{busy?'Wird geprüft …':currentProof?'E-Mail erneut bestätigen':showTariff?'E-Mail optional bestätigen':'E-Mail für Mitgliederprüfung bestätigen'}</button>
+    <button type="button" className="ghost" disabled={busy||!appointmentId||!email.trim()} onClick={()=>verify('membership-challenge')}>{busy?'Wird geprüft …':currentProof?'E-Mail erneut bestätigen':'E-Mail für Mitgliederprüfung bestätigen'}</button>
     {challenge?.scope===scope && <div>
       <label>Bestätigungscode aus Ihrer E-Mail<input inputMode="numeric" autoComplete="one-time-code" maxLength={8} value={code} onChange={event=>setCode(event.target.value.replace(/\D/g,''))} onKeyDown={event=>{if(event.key==='Enter'){event.preventDefault();if(code.length===8&&!busy)verify('membership-verify')}}} /></label>
       <button type="button" className="ghost" disabled={busy||code.length!==8} onClick={()=>verify('membership-verify')}>Code bestätigen</button>
