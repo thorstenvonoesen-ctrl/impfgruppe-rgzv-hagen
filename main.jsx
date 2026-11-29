@@ -7,6 +7,7 @@ import ClubMemberManagement from './ClubMemberManagement.jsx'
 import MembershipTariff, { tariffContext } from './MembershipTariff.jsx'
 import { deleteParticipantRegistration } from './participant-delete.js'
 import { fetchAppointmentParticipants } from './appointment-participants.js'
+import { bringVaccineContainer } from './appointment-preparation.js'
 import { MailCampaign, MailTestPanel } from './MailAdmin.jsx'
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
@@ -5003,6 +5004,10 @@ if (!showForm) {
                 <Input label="Mitgliedercode (optional)" name="member_code" value={form.member_code} onChange={update}/>
               </div>
             </div>
+            <aside className="participation-fee-notice participation-fee-notice-compact" role="note">
+              <span className="participation-fee-notice-icon" aria-hidden="true">!</span>
+              <p><strong>Bitte mitbringen</strong><br/>{bringVaccineContainer}</p>
+            </aside>
             <MembershipTariff email={form.email} appointmentId={form.vaccination_date_id} memberCode={form.member_code} onVerification={setMembershipVerification} onQuote={setTariffQuote} />
 
           {reuseLookup.status === 'checking' && (

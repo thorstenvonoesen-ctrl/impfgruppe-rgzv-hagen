@@ -1,6 +1,7 @@
 import QRCode from 'qrcode'
 import { makeCheckinUrl } from '../checkin-links.js'
 import { calendarDownloadPath } from '../calendar-links.js'
+import { bringVaccineContainer } from '../appointment-preparation.js'
 import { buildAppointmentCalendar } from './appointment-calendar.js'
 import { emailSignatureHtml } from './_email-signature.js'
 import { appointmentAddress, appointmentTime, canEditRegistration, escapeHtml as e, formatDate, managementToken, managementUrl, money, publicBaseUrl } from './mail-rules.js'
@@ -26,6 +27,9 @@ export async function buildParticipantMail(kind, p, a, { test = false, clubSlug,
     'new-appointment': 'Ein neuer Newcastle-Impftermin steht zur Anmeldung zur Verfügung.'
   }[kind]
   let html = `<h2>${e(mailSubjects[kind])}</h2><p>${p.firstname || p.lastname ? `Hallo ${e(p.firstname)} ${e(p.lastname)},` : 'Guten Tag,'}</p><p>${intro}</p>${appointment}`
+  if (['registration', 'changed', 'reminder-7d', 'reminder-24h', 'appointment-change'].includes(kind)) {
+    html += `<p><strong>Bitte mitbringen</strong><br>${e(bringVaccineContainer)}</p>`
+  }
   const attachments = []
   if (kind === 'new-appointment') {
     const deadline = a.registration_closes_at || a.registration_deadline
