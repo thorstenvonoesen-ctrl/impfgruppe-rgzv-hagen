@@ -686,7 +686,7 @@ const LANDING_BENEFITS = [HOME_BENEFITS[0], HOME_BENEFITS[2], HOME_BENEFITS[4], 
 
 function TskRegistrationNotice() {
   const [paused, setPaused] = useState(false)
-  const notice = 'Bei der Impfanmeldung ist die TSK-Betriebsnummer jetzt ein Pflichtfeld. Bitte geben Sie die vollständige Nummer ein. Sie muss mit 276059 beginnen und darf nur Ziffern enthalten.'
+  const notice = 'Bei der Impfanmeldung ist die TSK-Betriebsnummer jetzt ein Pflichtfeld. Bitte geben Sie die vollständige Nummer ein. Sie muss mit 27605 beginnen und darf nur Ziffern enthalten.'
 
   return (
     <aside className="landing-tsk-notice" aria-label="Neue Vorgabe zur Impfanmeldung">
@@ -4994,10 +4994,10 @@ if (!showForm) {
               <Input label="Telefon" name="phone" value={form.phone} onChange={update}/>
               <label htmlFor="signup-tsk-number">
                 <span>TSK-Betriebsnummer <span aria-hidden="true">*</span></span>
-                <input id="signup-tsk-number" name="tsk_number" inputMode="numeric" pattern="276059[0-9]+"
-                  title="Die TSK-Betriebsnummer muss mit 276059 beginnen und darf nur Ziffern enthalten."
+                <input id="signup-tsk-number" name="tsk_number" inputMode="numeric" pattern="27605[0-9]+"
+                  title="Die TSK-Betriebsnummer muss mit 27605 beginnen und darf nur Ziffern enthalten."
                   aria-describedby="signup-tsk-hint" value={form.tsk_number} onChange={update} required/>
-                <small id="signup-tsk-hint" className="signup-input-hint">Muss mit 276059 beginnen. Nur Ziffern.</small>
+                <small id="signup-tsk-hint" className="signup-input-hint">Muss mit 27605 beginnen. Nur Ziffern.</small>
               </label>
               <div hidden>
                 <Input label="Mitgliedercode (optional)" name="member_code" value={form.member_code} onChange={update}/>
