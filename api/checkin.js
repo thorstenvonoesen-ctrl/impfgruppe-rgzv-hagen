@@ -186,7 +186,10 @@ return async function handler(req, res) {
       const authorization=await getAuthorizedAppointment(supabase,memberships,participant.vaccination_date_id)
       if(authorization.error)return res.status(authorization.status).json({error:authorization.error})
       if(authorization.appointment.club_id!==participant.club_id)return res.status(403).json({error:'QR-Code und Impftermin sind nicht demselben Verein zugeordnet.'})
-      return res.status(200).json({participant:formatQrParticipant(participant,authorization.appointment)})
+      return res.status(200).json({
+        participant: formatQrParticipant(participant, authorization.appointment),
+        canRecordPayment: canManagePayments(memberships, participant.club_id)
+      })
     }
 
     if (action === 'qr-preview') {
