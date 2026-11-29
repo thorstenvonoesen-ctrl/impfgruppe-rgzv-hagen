@@ -171,7 +171,10 @@ return async function handler(req, res) {
   try {
     const supabase = createDb()
     const authentication = await authenticateAdmin(req, supabase)
-    if (authentication.error) return res.status(authentication.status).json({ error: authentication.error })
+    if (authentication.error) {
+      if (authentication.status === 401) res.setHeader('X-Checkin-Auth', 'rejected')
+      return res.status(authentication.status).json({ error: authentication.error })
+    }
     const { user, memberships } = authentication
     const { action = 'qr-checkin' } = req.body || {}
 

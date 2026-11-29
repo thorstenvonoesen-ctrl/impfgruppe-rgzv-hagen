@@ -2,7 +2,7 @@ import { saveVaccinationDate, vaccinationDateError } from './vaccination-date-sa
 import ParticipantManagement from './ParticipantManagement.jsx'
 import QrCheckinLanding from './QrCheckinLanding.jsx'
 import {parseCheckinToken,makeCheckinUrl} from './checkin-links.js'
-import {previewCheckin} from './checkin-session.js'
+import {previewCheckin, requestCheckin} from './checkin-session.js'
 import ClubMemberManagement from './ClubMemberManagement.jsx'
 import MembershipTariff, { tariffContext } from './MembershipTariff.jsx'
 import { deleteParticipantRegistration } from './participant-delete.js'
@@ -5297,6 +5297,7 @@ function CheckinPanel({ participants, vaccinationDates, onChanged, adminRole }) 
   const [qrImage, setQrImage] = useState('')
   const [feedback, setFeedback] = useState('')
   const [scannerActive, setScannerActive] = useState(false)
+  const [retryScan, setRetryScan] = useState(null)
   const scannerRef = useRef(null)
   const scannerBusyRef = useRef(false)
   const selectedParticipants = participants
@@ -5429,6 +5430,7 @@ function CheckinPanel({ participants, vaccinationDates, onChanged, adminRole }) 
     if (!dateId) return setFeedback('Bitte wählen Sie zuerst einen Impftermin.')
     if (scannerActive || (candidate && candidate.payment_status !== 'bezahlt' && !candidate.checked_in)) return
     setCandidate(null)
+    setRetryScan(null)
     setQrImage('')
     scannerBusyRef.current = false
     setScannerActive(true)
@@ -5460,6 +5462,7 @@ function CheckinPanel({ participants, vaccinationDates, onChanged, adminRole }) 
     token=parseCheckinToken(token)
     if(!token){setCandidate(null);setFeedback('Ungültiger Check-in-QR-Code.');return}
     try {
+      setRetryScan(null)
       setFeedback('QR-Code erkannt. Teilnehmer wird geladen …')
       const response = await previewCheckin({ auth: supabase.auth,
         body: { action: 'qr-preview', token, vaccinationDateId: dateId } })
@@ -5490,9 +5493,10 @@ function CheckinPanel({ participants, vaccinationDates, onChanged, adminRole }) 
         return
       }
       setFeedback('Achtung: Die Teilnahmegebühr dieses Teilnehmers ist noch offen.')
-    } catch {
+    } catch (error) {
       setCandidate(null)
-      setFeedback('Die Teilnehmerdaten konnten nicht geladen werden.')
+      setRetryScan({ token, dateId })
+      setFeedback(error.message || 'Die Teilnehmerdaten konnten nicht geladen werden.')
     }
   }
 
@@ -5500,17 +5504,15 @@ function CheckinPanel({ participants, vaccinationDates, onChanged, adminRole }) 
     if (!participant || !dateId || actionId) return false
     setActionId(participant.id)
     try {
-      const { data: { session } } = await supabase.auth.getSession()
-      const response = await fetch('/api/checkin', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session?.access_token || ''}` },
-        body: JSON.stringify({
+      const response = await requestCheckin({
+        auth: supabase.auth,
+        body: {
           action: 'qr-checkin',
           token: participant.checkin_token,
           vaccinationDateId: dateId,
           checkedIn: checkedInValue,
           allowOpenPayment
-        })
+        }
       })
       const result = await response.json().catch(() => ({}))
       if (!response.ok) {
@@ -5540,8 +5542,8 @@ function CheckinPanel({ participants, vaccinationDates, onChanged, adminRole }) 
       }))
       await onChanged()
       return true
-    } catch {
-      setFeedback('Der Teilnehmer konnte nicht eingecheckt werden.')
+    } catch (error) {
+      setFeedback(error.message || 'Der Teilnehmer konnte nicht eingecheckt werden.')
       return false
     } finally {
       setActionId('')
@@ -5553,17 +5555,15 @@ function CheckinPanel({ participants, vaccinationDates, onChanged, adminRole }) 
     if (!participant || !dateId || actionId || !canManagePayments) return
     setActionId(participant.id)
     try {
-      const { data: { session } } = await supabase.auth.getSession()
-      const response = await fetch('/api/checkin', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session?.access_token || ''}` },
-        body: JSON.stringify({
+      const response = await requestCheckin({
+        auth: supabase.auth,
+        body: {
           action: 'manual-update',
           participantId: participant.id,
           vaccinationDateId: dateId,
           markPaid: true,
           checkIn: true
-        })
+        }
       })
       const result = await response.json().catch(() => ({}))
       if (!response.ok) {
@@ -5595,8 +5595,8 @@ function CheckinPanel({ participants, vaccinationDates, onChanged, adminRole }) 
       }))
       setFeedback(result.warning || 'Die Barzahlung wurde erfasst, der Teilnehmer wurde eingecheckt und die Quittung wurde versendet.')
       await onChanged()
-    } catch {
-      setFeedback('Die Zahlung und der Check-in konnten nicht gespeichert werden.')
+    } catch (error) {
+      setFeedback(error.message || 'Die Zahlung und der Check-in konnten nicht gespeichert werden.')
     } finally {
       setActionId('')
       scannerBusyRef.current = false
@@ -5676,6 +5676,7 @@ function CheckinPanel({ participants, vaccinationDates, onChanged, adminRole }) 
         <div className="checkin-operation-copy"><strong>Teilnehmer finden</strong><span>Per QR-Code oder Direktsuche</span></div>
         <div className="checkin-actions">
           <button className="primary" type="button" onClick={startScanner}>QR-Code scannen</button>
+          {retryScan?.dateId === dateId && <button className="small" type="button" onClick={() => loadScannedParticipant(retryScan.token)}>Scan erneut prüfen</button>}
           <input aria-label="Teilnehmer nach Name, E-Mail, Telefon oder TSK suchen" value={query} onChange={event => { setQuery(event.target.value); setQuickFilter('') }} placeholder="Name, E-Mail, Telefon oder TSK suchen..." />
         </div>
       </div>

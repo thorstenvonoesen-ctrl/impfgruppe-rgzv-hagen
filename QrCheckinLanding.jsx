@@ -1,7 +1,7 @@
 import React,{useEffect,useState} from 'react'
 import {supabase} from './supabase.js'
 import {parseCheckinToken} from './checkin-links.js'
-import {previewCheckin} from './checkin-session.js'
+import {previewCheckin,requestCheckin} from './checkin-session.js'
 
 // Mounted only after the existing admin login. Resolving a QR never changes attendance.
 export default function QrCheckinLanding({token,onLogout,logoutError}) {
@@ -12,15 +12,8 @@ export default function QrCheckinLanding({token,onLogout,logoutError}) {
   const parsed=parseCheckinToken(token)
   async function request(action,extra={},signal) {
     const body={action,token:parsed,...extra}
-    let response
-    if(action==='qr-resolve'){
-      response=await previewCheckin({auth:supabase.auth,body,signal})
-    }else{
-      const {data:{session}}=await supabase.auth.getSession()
-      if(!session)throw new Error('Die Sitzung ist abgelaufen. Bitte öffnen Sie den QR-Link erneut und melden Sie sich an.')
-      response=await fetch('/api/checkin',{method:'POST',headers:{'Content-Type':'application/json',Authorization:`Bearer ${session.access_token}`},
-        body:JSON.stringify(body),signal})
-    }
+    const send=action==='qr-resolve'?previewCheckin:requestCheckin
+    const response=await send({auth:supabase.auth,body,signal})
     const result=await response.json().catch(()=>({}))
     if(!response.ok)throw new Error(result.error||'Check-in konnte nicht verarbeitet werden.')
     return result
