@@ -649,7 +649,7 @@ function AppointmentCountdown({ appointments, club, isAdmin }) {
   )
 }
 
-function InteractiveStatCard({ className, icon, label, value, loading, currency = false, appointmentDates = [], club = null, isAppointment = false, isAdmin = false, tone = '', animationIndex = 0, children }) {
+function InteractiveStatCard({ className, icon, label, value, loading, currency = false, appointmentDates = [], club = null, isAppointment = false, isAdmin = false, tone = '', animationIndex = 0 }) {
   const updateTilt = event => {
     if (!window.matchMedia('(hover: hover) and (pointer: fine)').matches) return
     const bounds = event.currentTarget.getBoundingClientRect()
@@ -669,7 +669,6 @@ function InteractiveStatCard({ className, icon, label, value, loading, currency 
       <div className="dashboard-stat-content">
         <span>{label}</span>
         {loading ? <i className="dashboard-stat-skeleton" aria-label="Daten werden geladen" /> : isAppointment ? <AppointmentCountdown appointments={appointmentDates} club={club} isAdmin={isAdmin} /> : <strong><AnimatedMetric value={Number(value || 0)} currency={currency} /></strong>}
-        {children}
       </div>
     </div>
   )
@@ -687,10 +686,21 @@ const HOME_BENEFITS = [
 const LANDING_BENEFITS = [HOME_BENEFITS[0], HOME_BENEFITS[2], HOME_BENEFITS[4], HOME_BENEFITS[5]]
 
 function TskRegistrationNotice() {
+  const [paused, setPaused] = useState(false)
+  const notice = 'Bei der Impfanmeldung ist die TSK-Betriebsnummer jetzt ein Pflichtfeld. Bitte geben Sie die vollständige Nummer ein. Sie muss mit 27605 beginnen und darf nur Ziffern enthalten.'
+
   return (
-    <aside className="landing-tsk-notice" aria-label="Hinweis zur Impfanmeldung">
-      <strong>TSK-Betriebsnummer</strong>
-      <span>Für die Anmeldung erforderlich. Sie muss mit 27605 beginnen und darf nur Ziffern enthalten.</span>
+    <aside className="landing-tsk-notice" aria-label="Neue Vorgabe zur Impfanmeldung">
+      <strong>Neu bei der Impfanmeldung</strong>
+      <div className="landing-tsk-window">
+        <div className="landing-tsk-track" data-paused={paused}>
+          <span>{notice}</span>
+          <span aria-hidden="true">{notice}</span>
+        </div>
+      </div>
+      <button type="button" className="landing-tsk-toggle" onClick={() => setPaused(current => !current)}>
+        {paused ? 'Starten' : 'Pausieren'}
+      </button>
     </aside>
   )
 }
@@ -804,7 +814,7 @@ function HomeBenefitInfoField({ benefit, index, isOpen, onOpen, onClose, onToggl
   )
 }
 
-function LiveSignupStats({ club, preview = false, children }) {
+function LiveSignupStats({ club, preview = false }) {
   const [stats, setStats] = useState({ participants: 0, animals: 0, dates: [] })
   const [ready, setReady] = useState(preview)
   const [openBenefitIndex, setOpenBenefitIndex] = useState(null)
@@ -845,9 +855,7 @@ function LiveSignupStats({ club, preview = false, children }) {
       <section className="landing-event-hub" aria-label="Nächster Impftermin und aktuelle Anmeldezahlen">
         <div className="landing-appointment" aria-label="Nächster Impftermin">
           <div className="landing-appointment-main">
-            <InteractiveStatCard className="landing-countdown" icon={<CalendarDays size={28}/>} label="Nächster Impftermin" loading={!ready} appointmentDates={stats.dates} club={club} isAppointment tone="stat-date" animationIndex={0}>
-              <a className="landing-button landing-button-primary landing-appointment-signup" href="#info">Zur Impfanmeldung</a>
-            </InteractiveStatCard>
+            <InteractiveStatCard className="landing-countdown" icon={<CalendarDays size={28}/>} label="Nächster Impftermin" loading={!ready} appointmentDates={stats.dates} club={club} isAppointment tone="stat-date" animationIndex={0} />
           </div>
         </div>
         <aside className="landing-appointment-metrics" aria-label="Aktuelle Anmeldezahlen">
@@ -856,8 +864,6 @@ function LiveSignupStats({ club, preview = false, children }) {
           <div><span><Syringe size={19}/></span><strong>{ready && !preview ? <AnimatedMetric value={Number(stats.animals || 0)}/> : '–'}</strong><small>angemeldete Tiere</small></div>
         </aside>
       </section>
-
-      {children}
 
       <section className="landing-process" aria-labelledby="landing-process-title">
         <div className="landing-section-heading landing-process-heading">
@@ -869,7 +875,14 @@ function LiveSignupStats({ club, preview = false, children }) {
           <li><span>02</span><Mail size={23}/><div><strong>QR-Code erhalten</strong><small>Die Bestätigung kommt automatisch per E-Mail.</small></div></li>
           <li><span>03</span><ScanLine size={23}/><div><strong>Vor Ort einchecken</strong><small>QR-Code zeigen und ohne Papier teilnehmen.</small></div></li>
         </ol>
-        <div className="landing-benefits-list landing-process-benefits" ref={benefitsRef}>
+      </section>
+
+      <section className="landing-benefits" aria-labelledby="landing-benefits-title">
+        <div className="landing-section-heading">
+          <span>Digital organisiert</span>
+          <h2 id="landing-benefits-title">Einfach anmelden. Entspannt zum Impftag.</h2>
+        </div>
+        <div className="landing-benefits-list" ref={benefitsRef}>
           {LANDING_BENEFITS.map((benefit, index) => (
             <HomeBenefitInfoField
               key={benefit[1]}
@@ -1522,7 +1535,6 @@ export function ClubSelect({ heroVisual, preview = false }) {
       <Header preview={preview} />
 
       <main className="landing-main">
-        <LiveSignupStats club={currentClub} preview={preview}>
         <TskRegistrationNotice />
         <section className="landing-hero">
           <div className="landing-hero-copy">
@@ -1545,7 +1557,7 @@ export function ClubSelect({ heroVisual, preview = false }) {
           </div>}
         </section>
 
-        </LiveSignupStats>
+        <LiveSignupStats club={currentClub} preview={preview} />
 
         <section className="landing-editorial" aria-label="Informationen zur Impfung und zum Check-in">
           <article className="landing-newcastle-feature">

@@ -825,9 +825,10 @@ body { background: #163a2f; }
 }
 .landing-tsk-notice {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
   gap: 12px;
+  margin-bottom: 18px;
   padding: 10px 14px;
   border: 1px solid #d8b28e;
   border-radius: 12px;
@@ -835,11 +836,20 @@ body { background: #163a2f; }
   color: #572d15;
   font-size: 14px;
 }
-@media (max-width: 720px) {
+.landing-tsk-window { min-width: 0; overflow: hidden; }
+.landing-tsk-track { display: flex; width: max-content; animation: landing-tsk-scroll 24s linear infinite; }
+.landing-tsk-track > span { flex: none; padding-right: 48px; }
+.landing-tsk-track[data-paused="true"] { display: block; width: auto; animation: none; }
+.landing-tsk-track[data-paused="true"] > span { padding: 0; }
+.landing-tsk-track[data-paused="true"] > [aria-hidden] { display: none; }
+.landing-tsk-toggle { font: inherit; color: inherit; background: transparent; border: 1px solid currentColor; border-radius: 6px; padding: 4px 8px; cursor: pointer; }
+@keyframes landing-tsk-scroll { to { transform: translateX(-50%); } }
+@media (max-width: 720px), (prefers-reduced-motion: reduce) {
   .landing-tsk-notice { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+  .landing-tsk-track { display: block; width: auto; animation: none; }
+  .landing-tsk-track > span { padding: 0; }
+  .landing-tsk-track > [aria-hidden], .landing-tsk-toggle { display: none; }
 }
-.landing-appointment-signup { width: fit-content; margin-top: 16px; }
-.landing-process .landing-process-benefits { grid-column: 1 / -1; }
 
 .landing-hero {
   min-height: 540px !important;
@@ -6869,7 +6879,7 @@ footer a { color: var(--aurora-blue) !important; }
 .landing-main {
   width: min(100% - 48px,1360px);
   margin: 0 auto;
-  padding: 28px 0 88px;
+  padding: 72px 0 88px;
 }
 .landing-hero {
   min-height: 560px;
@@ -7134,7 +7144,7 @@ footer a { color: var(--aurora-blue) !important; }
 }
 
 @media (max-width: 760px) {
-  .landing-main { width: min(100% - 24px,1360px); padding: 20px 0 56px; }
+  .landing-main { width: min(100% - 24px,1360px); padding: 38px 0 56px; }
   .landing-hero { min-height: 0; grid-template-columns: 1fr; gap: 44px; }
   .landing-hero h1 { font-size: clamp(42px,12vw,58px); }
   .landing-hero-copy > p { font-size: 17px; }
