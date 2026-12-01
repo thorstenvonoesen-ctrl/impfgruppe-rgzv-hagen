@@ -741,9 +741,13 @@ function LiveSignupStats({ club, preview = false }) {
         <ol className="landing-process-track">
           <li><span>01</span><FileText size={23}/><div><strong>Online anmelden</strong><small>Impftermin wählen und Tierbestand angeben.</small></div></li>
           <li><span>02</span><Mail size={23}/><div><strong>QR-Code erhalten</strong><small>Den persönlichen QR-Code finden Sie in Ihrer Bestätigungs-E-Mail.</small></div></li>
-          <li><span>03</span><ScanLine size={23}/><div><strong>Vor Ort einchecken</strong><small>QR-Code zeigen, bar bezahlen und ein sauberes, verschließbares Gefäß für den Impfstoff mitbringen.</small></div></li>
+          <li><span>03</span><ScanLine size={23}/><div><strong>Vor Ort einchecken</strong><small>QR-Code vorzeigen und bar bezahlen.</small></div></li>
         </ol>
       </section>
+      <aside className="participation-fee-notice participation-fee-notice-compact" role="note">
+        <span className="participation-fee-notice-icon" aria-hidden="true">!</span>
+        <p><strong>Bitte mitbringen</strong><br/>{bringVaccineContainer}</p>
+      </aside>
 
     </>
   )
