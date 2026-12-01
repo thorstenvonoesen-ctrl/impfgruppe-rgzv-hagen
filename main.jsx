@@ -10,9 +10,8 @@ import { fetchAppointmentParticipants } from './appointment-participants.js'
 import { bringVaccineContainer } from './appointment-preparation.js'
 import { MailCampaign, MailTestPanel } from './MailAdmin.jsx'
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { createPortal } from 'react-dom'
 import { createRoot } from 'react-dom/client'
-import { Syringe, ShieldCheck, Users, Euro, Download, Search, Lock, LogOut, CalendarDays, Navigation, FileText, CreditCard, Mail, QrCode, Check, Clock, ScanLine, FileX, Settings2 } from 'lucide-react'
+import { Syringe, ShieldCheck, Users, Euro, Download, Search, Lock, LogOut, CalendarDays, Navigation, FileText, Mail, QrCode, Check, ScanLine } from 'lucide-react'
 import jsPDF from 'jspdf'
 import autoTable from 'jspdf-autotable'
 import QRCode from 'qrcode'
@@ -674,17 +673,6 @@ function InteractiveStatCard({ className, icon, label, value, loading, currency 
   )
 }
 
-const HOME_BENEFITS = [
-  [Clock, 'Anmeldung in wenigen Minuten', 'Schnell erledigt', 'Die Anmeldung dauert in der Regel nur wenige Minuten und kann vollständig online abgeschlossen werden.'],
-  [CreditCard, 'Barzahlung vor Ort', 'Einfach vor Ort', 'Die Teilnahmegebühr bezahlen Sie am Impftermin direkt vor Ort in bar.'],
-  [Mail, 'QR-Code automatisch per E-Mail', 'Direkt per E-Mail', 'Ihren persönlichen QR-Code erhalten Sie automatisch per E-Mail. Dieser dient am Impftag zum schnellen Check-in.'],
-  [FileX, 'Kein Papier am Impftag', 'Alles digital', 'Ihre Anmeldung liegt bereits digital vor. Zusätzliche Formulare müssen am Impftag nicht mitgebracht werden.'],
-  [ScanLine, 'Schneller Check-in', 'Ein Scan genügt', 'QR-Code vorzeigen, scannen lassen und direkt einchecken – schnell und unkompliziert.'],
-  [Settings2, 'Weniger Verwaltungsaufwand', 'Mehr Zeit fürs Wesentliche', 'Digitale Teilnehmerlisten, Zahlungsübersichten und Auswertungen erleichtern die Organisation der Impfgruppe.']
-]
-
-const LANDING_BENEFITS = [HOME_BENEFITS[0], HOME_BENEFITS[2], HOME_BENEFITS[4], HOME_BENEFITS[5]]
-
 function TskRegistrationNotice() {
   const [paused, setPaused] = useState(false)
   const notice = 'Bei der Impfanmeldung ist die TSK-Betriebsnummer jetzt ein Pflichtfeld. Bitte geben Sie die vollständige Nummer ein. Sie muss mit 27605 beginnen und darf nur Ziffern enthalten.'
@@ -705,121 +693,9 @@ function TskRegistrationNotice() {
   )
 }
 
-function HomeBenefitInfoField({ benefit, index, isOpen, onOpen, onClose, onToggle }) {
-  const [Icon, label, title, description] = benefit
-  const fieldRef = useRef(null)
-  const popoverRef = useRef(null)
-  const hoverTimerRef = useRef(null)
-  const popoverId = `home-benefit-info-${index}`
-
-  const updatePopoverPosition = () => {
-    const field = fieldRef.current
-    const popover = popoverRef.current
-    if (!field || !popover) return
-
-    const fieldBounds = field.getBoundingClientRect()
-    const viewportGap = 12
-    const fieldGap = 10
-    const width = Math.min(320, window.innerWidth - viewportGap * 2)
-    popover.style.setProperty('--benefit-popover-width', `${width}px`)
-    const popoverBounds = popover.getBoundingClientRect()
-    const height = popoverBounds.height
-    const centeredLeft = fieldBounds.left + fieldBounds.width / 2 - width / 2
-    const left = Math.min(
-      Math.max(centeredLeft, viewportGap),
-      window.innerWidth - width - viewportGap
-    )
-    const fitsBelow = fieldBounds.bottom + fieldGap + height <= window.innerHeight - viewportGap
-    const top = fitsBelow
-      ? fieldBounds.bottom + fieldGap
-      : Math.max(viewportGap, fieldBounds.top - height - fieldGap)
-
-    popover.style.setProperty('--benefit-popover-left', `${left}px`)
-    popover.style.setProperty('--benefit-popover-top', `${top}px`)
-    popover.dataset.placement = fitsBelow ? 'below' : 'above'
-  }
-
-  useLayoutEffect(() => {
-    if (!isOpen) return undefined
-    updatePopoverPosition()
-    window.addEventListener('resize', updatePopoverPosition)
-    window.addEventListener('scroll', updatePopoverPosition, true)
-    return () => {
-      window.removeEventListener('resize', updatePopoverPosition)
-      window.removeEventListener('scroll', updatePopoverPosition, true)
-    }
-  }, [isOpen])
-
-  useEffect(() => () => window.clearTimeout(hoverTimerRef.current), [])
-
-  const handleMouseEnter = () => {
-    if (!window.matchMedia('(hover: hover) and (pointer: fine)').matches) return
-    window.clearTimeout(hoverTimerRef.current)
-    hoverTimerRef.current = window.setTimeout(onOpen, 250)
-  }
-
-  const handleMouseLeave = () => {
-    window.clearTimeout(hoverTimerRef.current)
-    if (window.matchMedia('(hover: hover) and (pointer: fine)').matches) onClose()
-  }
-
-  const handleKeyDown = event => {
-    if (event.key === 'Escape') {
-      onClose()
-      event.currentTarget.blur()
-    } else if (event.key === 'Enter' || event.key === ' ') {
-      event.preventDefault()
-      onToggle()
-    }
-  }
-
-  return (
-    <>
-      <div
-        ref={fieldRef}
-        className={`home-benefit-info-field${isOpen ? ' is-open' : ''}`}
-        role="button"
-        tabIndex={0}
-        aria-expanded={isOpen}
-        aria-describedby={isOpen ? popoverId : undefined}
-        onMouseEnter={handleMouseEnter}
-        onMouseLeave={handleMouseLeave}
-        onFocus={event => {
-          if (event.currentTarget.matches(':focus-visible')) onOpen()
-        }}
-        onBlur={onClose}
-        onKeyDown={handleKeyDown}
-        onPointerUp={event => {
-          if (event.pointerType !== 'mouse') onToggle()
-        }}
-      >
-        <span><Icon size={18} strokeWidth={2}/></span>
-        {label}
-      </div>
-      {createPortal(
-        <div
-          ref={popoverRef}
-          id={popoverId}
-          className={`home-benefit-popover${isOpen ? ' is-open' : ''}`}
-          role="tooltip"
-          aria-hidden={!isOpen}
-        >
-          <strong>{title}</strong>
-          <p>{description}</p>
-          <span className="home-benefit-popover-arrow" aria-hidden="true" />
-        </div>,
-        document.body
-      )}
-    </>
-  )
-}
-
 function LiveSignupStats({ club, preview = false }) {
   const [stats, setStats] = useState({ participants: 0, animals: 0, dates: [] })
   const [ready, setReady] = useState(preview)
-  const [openBenefitIndex, setOpenBenefitIndex] = useState(null)
-  const benefitsRef = useRef(null)
-
   useEffect(() => {
     if (preview) return
     let active = true
@@ -842,14 +718,6 @@ function LiveSignupStats({ club, preview = false }) {
     return () => { active = false }
   }, [preview])
 
-  useEffect(() => {
-    const closeOpenBenefit = event => {
-      if (!benefitsRef.current?.contains(event.target)) setOpenBenefitIndex(null)
-    }
-    document.addEventListener('pointerdown', closeOpenBenefit)
-    return () => document.removeEventListener('pointerdown', closeOpenBenefit)
-  }, [])
-
   return (
     <>
       <section className="landing-event-hub" aria-label="Nächster Impftermin und aktuelle Anmeldezahlen">
@@ -871,31 +739,12 @@ function LiveSignupStats({ club, preview = false }) {
           <h2 id="landing-process-title">Von der Anmeldung bis zum Impftag.</h2>
         </div>
         <ol className="landing-process-track">
-          <li><span>01</span><FileText size={23}/><div><strong>Online anmelden</strong><small>Bestand und Wunschtermin bequem erfassen.</small></div></li>
-          <li><span>02</span><Mail size={23}/><div><strong>QR-Code erhalten</strong><small>Die Bestätigung kommt automatisch per E-Mail.</small></div></li>
-          <li><span>03</span><ScanLine size={23}/><div><strong>Vor Ort einchecken</strong><small>QR-Code zeigen und ohne Papier teilnehmen.</small></div></li>
+          <li><span>01</span><FileText size={23}/><div><strong>Online anmelden</strong><small>Impftermin wählen und Tierbestand angeben.</small></div></li>
+          <li><span>02</span><Mail size={23}/><div><strong>QR-Code erhalten</strong><small>Den persönlichen QR-Code finden Sie in Ihrer Bestätigungs-E-Mail.</small></div></li>
+          <li><span>03</span><ScanLine size={23}/><div><strong>Vor Ort einchecken</strong><small>QR-Code zeigen, bar bezahlen und ein sauberes, verschließbares Gefäß für den Impfstoff mitbringen.</small></div></li>
         </ol>
       </section>
 
-      <section className="landing-benefits" aria-labelledby="landing-benefits-title">
-        <div className="landing-section-heading">
-          <span>Digital organisiert</span>
-          <h2 id="landing-benefits-title">Einfach anmelden. Entspannt zum Impftag.</h2>
-        </div>
-        <div className="landing-benefits-list" ref={benefitsRef}>
-          {LANDING_BENEFITS.map((benefit, index) => (
-            <HomeBenefitInfoField
-              key={benefit[1]}
-              benefit={benefit}
-              index={index}
-              isOpen={openBenefitIndex === index}
-              onOpen={() => setOpenBenefitIndex(index)}
-              onClose={() => setOpenBenefitIndex(current => current === index ? null : current)}
-              onToggle={() => setOpenBenefitIndex(current => current === index ? null : index)}
-            />
-          ))}
-        </div>
-      </section>
     </>
   )
 }
