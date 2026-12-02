@@ -7,6 +7,7 @@ import {createRegistrationHandler} from '../api/create-registration.js'
 import {pgMailClient} from './pg-mail-client.mjs'
 import {managementToken} from '../server/mail-rules.js'
 import {makeMembershipProof} from '../server/membership-tariff.js'
+import {correctAdminMemberTariff} from '../server/admin-member-tariff.js'
 const pg=new PGlite(),club='11111111-1111-4111-8111-111111111111',other='22222222-2222-4222-8222-222222222222'
 const migration=name=>readFile(new URL(`../supabase/migrations/${name}.sql`,import.meta.url),'utf8')
 const scalar=async(sql,args=[])=>Object.values((await pg.query(sql,args)).rows[0])[0]
@@ -70,6 +71,24 @@ try{
   assert.equal((await correctTariff(mixedProof)).code,200)
   assert.equal(await scalar('select count(*)::int from member_tariff_corrections'),1)
   const automatic=await migration('20261113_automatic_member_tariff');await pg.exec(automatic);await pg.exec(automatic)
+  await pg.query("insert into club_admin_memberships values ($1,$1,'clubadmin',true),($2,$1,'checkin_admin',true)",[club,other])
+  const pending=await request({...signup,email:'new-address@example.invalid'})
+  assert.equal(pending.code,201)
+  const target={userId:club,clubId:club,appointmentId:date,participantId:pending.body.participantId}
+  assert.equal((await correctAdminMemberTariff(db,{...target,userId:other})).status,403)
+  assert.equal((await correctAdminMemberTariff(db,target)).status,409)
+  await pg.query("update club_members set email='new-address@example.invalid' where club_id=$1 and email='second@example.invalid'",[club])
+  const beforeAdmin=await scalar('select to_jsonb(p) from participants p where id=$1',[target.participantId])
+  const mailCountBeforeAdmin=mails.length
+  const adminResult=await correctAdminMemberTariff(db,target)
+  assert.equal(adminResult.status,200)
+  assert.equal(Number(adminResult.body.paymentAmount),6.75)
+  const afterAdmin=await scalar('select to_jsonb(p) from participants p where id=$1',[target.participantId])
+  assert.equal(afterAdmin.is_member,true)
+  for(const [key,value] of Object.entries(beforeAdmin))if(!['is_member','payment_amount','tariff_source','tariff_verified_email','tariff_review_required'].includes(key))assert.deepEqual(afterAdmin[key],value)
+  assert.equal((await correctAdminMemberTariff(db,target)).body.alreadyCorrected,true)
+  assert.equal(mails.length,mailCountBeforeAdmin)
+  await pg.query("update club_members set email='second@example.invalid' where club_id=$1 and email='new-address@example.invalid'",[club])
   let result=await quote('member@example.invalid');assert.equal(result.body.amount,6.75) // active directory entry needs no OTP
   const token=await verify('member@example.invalid')
   result=await quote(' MEMBER@EXAMPLE.INVALID ',token);assert.equal(result.body.amount,6.75);assert.equal(result.body.source,'verified_member')

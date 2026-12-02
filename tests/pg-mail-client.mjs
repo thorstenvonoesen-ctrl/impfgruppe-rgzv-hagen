@@ -18,6 +18,7 @@ export function pgMailClient(pg, clubId) {
       const q={
         select(f){fields=f.replace(/\s/g,'');return q},update(p){patch=p;return q},
         eq(k,v){filters.push(`${ident(k)}=${param(v)}`);return q},
+        is(k,v){if(v!==null)throw new Error('Unsupported fixture filter');filters.push(`${ident(k)} is null`);return q},
         ilike(k,v){filters.push(`${ident(k)} ilike ${param(v)}`);return q},
         lt(k,v){filters.push(`${ident(k)}<${param(v)}`);return q},
         lte(k,v){filters.push(`${ident(k)}<=${param(v)}`);return q},

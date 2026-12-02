@@ -3,6 +3,7 @@ import { clubMailTransporter as clubMailTransporter, mailFrom } from '../server/
 import { emailSignatureHtml } from '../server/_email-signature.js'
 import { createAdminSupabase, getBearerToken } from '../server/_supabase-admin.js'
 import { ensurePaymentReceipt, getStoredPaymentReceipt } from '../server/payment/payment-receipt.js'
+import { correctAdminMemberTariff } from '../server/admin-member-tariff.js'
 
 
 
@@ -35,6 +36,12 @@ export default async function handler(req, res) {
     const supabase = createAdminSupabase()
     const { data: userResult, error: userError } = await supabase.auth.getUser(accessToken)
     if (userError || !userResult.user) return res.status(401).json({ error: 'Ungültige Anmeldung.' })
+    if (action === 'correct-member-tariff') {
+      res.setHeader('Cache-Control', 'no-store')
+      const { participantId, clubId, appointmentId } = req.body
+      const result = await correctAdminMemberTariff(supabase, { userId: userResult.user.id, participantId, clubId, appointmentId })
+      return res.status(result.status).json(result.body)
+    }
     if (action === 'download-payment-receipt') {
       const participantId = req.body?.participantId
       if (!participantId) return res.status(400).json({ error: 'Teilnehmer-ID fehlt.' })
@@ -498,6 +505,9 @@ export default async function handler(req, res) {
     }
     return res.status(200).json({ success: true, emailSent: false })
   } catch (error) {
+    if (action === 'correct-member-tariff') {
+      return res.status(503).json({ error: 'Der Mitgliedertarif konnte nicht geprüft oder gespeichert werden. Bitte Liste aktualisieren und erneut versuchen.' })
+    }
     if (action === 'list-admin-memberships') {
       return res.status(500).json({ error: 'Die Administratoren konnten nicht geladen werden.' })
     }

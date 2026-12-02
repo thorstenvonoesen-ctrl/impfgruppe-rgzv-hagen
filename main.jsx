@@ -5860,6 +5860,7 @@ if (!data.session) {
 function AdminDashboard({ onLogout, logoutError, adminContext }) {
   const [deletingParticipantId, setDeletingParticipantId] = useState(null)
   const [participantDeleteFeedback, setParticipantDeleteFeedback] = useState(null)
+  const [tariffCorrection, setTariffCorrection] = useState({ participantId: null, feedback: null })
   const [activeAdminSection, setActiveAdminSection] = useState('overview')
   const adminSections = [
     ['overview', 'Übersicht'], ['checkin', 'Check-in'], ['appointments', 'Impftermine'],
@@ -6445,6 +6446,26 @@ setIsVaccinationDay(
 
   setRosterRevision(current => current + 1)
 }
+  async function applyMemberTariff(participant) {
+    if (tariffCorrection.participantId || !canManageMembers) return
+    if (!window.confirm(`Aktive Mitgliedschaft für ${participant.firstname} ${participant.lastname} prüfen und den Mitgliedertarif für diese Anmeldung übernehmen?`)) return
+    setTariffCorrection({ participantId: participant.id, feedback: null })
+    try {
+      const { data: { session } } = await supabase.auth.getSession()
+      const response = await fetch('/api/admin-payment', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session?.access_token || ''}` },
+        body: JSON.stringify({ action: 'correct-member-tariff', clubId: adminClubId, participantId: participant.id, appointmentId: String(participant.vaccination_date_id) })
+      })
+      const result = await response.json().catch(() => ({}))
+      if (!response.ok) throw new Error(result.error || 'Der Mitgliedertarif konnte nicht übernommen werden.')
+      const amount = Number(result.paymentAmount).toLocaleString('de-DE', { style: 'currency', currency: 'EUR' })
+      setTariffCorrection({ participantId: null, feedback: { message: `Mitgliedertarif übernommen. Offen sind ${amount}.` } })
+      setRosterRevision(current => current + 1)
+    } catch (error) {
+      setTariffCorrection({ participantId: null, feedback: { error: true, message: error.message } })
+    }
+  }
   async function recoverConfirmation(participant) {
     if (!window.confirm(`Bestätigung für ${participant.firstname} ${participant.lastname} nachholen? Bereits versendete oder unklare Nachrichten werden nicht erneut gesendet.`)) return
     try {
@@ -7366,6 +7387,7 @@ doc.text(`Impftermin: ${v.title} - ${v.date}`, 14, 40)
     {activeAdminSection === 'participants' && <section id="participant-management" className="card admin-participant-management-card">
       <h2>Teilnehmer verwalten</h2>
       {participantDeleteFeedback && <p role={participantDeleteFeedback.error ? 'alert' : 'status'} className={`vaccination-date-feedback ${participantDeleteFeedback.error ? 'error' : 'success'}`}>{participantDeleteFeedback.message}</p>}
+      {tariffCorrection.feedback && <p role={tariffCorrection.feedback.error ? 'alert' : 'status'} className={`vaccination-date-feedback ${tariffCorrection.feedback.error ? 'error' : 'success'}`}>{tariffCorrection.feedback.message}</p>}
   <div
     className="table-head participant-toolbar"
     style={{
@@ -7458,6 +7480,8 @@ doc.text(`Impftermin: ${v.title} - ${v.date}`, 14, 40)
                 <button className="small" onClick={()=>markPaid(p.id,p.payment_status!=='bezahlt')}>{p.payment_status==='bezahlt'?'Offen':'Bezahlt'}</button>
                 <button className="small" onClick={()=>setEditingParticipant(p)}>Bearbeiten</button>
                 {canManageMembers && <button className="small" onClick={() => recoverConfirmation(p)}>Bestätigung nachholen</button>}
+                {canManageMembers && !p.is_member && !p.checked_in && p.registration_status === 'bar_registered' && p.payment_method === 'bar' && p.payment_status === 'offen' && p.payment_id == null &&
+                  <button type="button" className="small" disabled={Boolean(tariffCorrection.participantId)} onClick={() => applyMemberTariff(p)}>{tariffCorrection.participantId === p.id ? 'Tarif wird geprüft …' : 'Mitgliedertarif übernehmen'}</button>}
                 {p.receipt_number && <button className="small" onClick={() => downloadPaymentReceipt(p)}>Quittung {p.receipt_number}</button>}
                 {canManageArchive && <button className="small" disabled={deletingParticipantId !== null} onClick={() => deleteParticipant(p.id)}>{deletingParticipantId === p.id ? 'Wird gelöscht …' : 'Löschen'}</button>}
                 <button className="small" onClick={() =>
