@@ -42,8 +42,10 @@ export async function buildParticipantMail(kind, p, a, { test = false, clubSlug,
       html += `<p>${p.payment_status === 'bezahlt' ? '<strong>Bezahlt</strong>' : `<strong>Offener Betrag:</strong> ${e(money(p.payment_amount))}<br>Zahlung: vor Ort in bar`}</p>`
       if (p.tariff_review_required) html += '<p>Die Mitgliedschaft konnte noch nicht abschließend geprüft werden. Der ausgewiesene reguläre Betrag ist bis zur Klärung durch den Verein vorläufig; Ihre Anmeldung ist verbindlich gespeichert.</p>'
       if (kind === 'changed') html += `<p><strong>Kontaktdaten:</strong><br>${e(p.firstname)} ${e(p.lastname)}<br>${e(p.street)} ${e(p.housenumber)}<br>${e(p.zipcode)} ${e(p.city)}<br>${e(p.email)}<br>${e(p.phone)}<br>TSK-Betriebsnummer: ${e(p.tsk_number)}</p>`
-      const url = test ? 'https://example.invalid/test-verwaltung' : managementUrl(p.id)
-      if (['registration', 'changed'].includes(kind) || canEditRegistration(a, p)) html += `<p><a style="display:inline-block;padding:14px 20px;background:#123c2b;color:white;border-radius:6px" href="${e(url)}">Meine Anmeldung verwalten</a></p>`
+      if (kind !== 'registration' && (kind === 'changed' || canEditRegistration(a, p))) {
+        const url = test ? 'https://example.invalid/test-verwaltung' : managementUrl(p.id)
+        html += `<p><a style="display:inline-block;padding:14px 20px;background:#123c2b;color:white;border-radius:6px" href="${e(url)}">Meine Anmeldung verwalten</a></p>`
+      }
       if (!p.checkin_token && !test) throw new Error('Check-in-Token fehlt.')
       const checkinLink=test?'https://example.invalid/#checkin=TEST-KEIN-ECHTER-CHECKIN':makeCheckinUrl(publicBaseUrl(),p.checkin_token)
       attachments.unshift({ filename: 'check-in-qr-code.png', content: await QRCode.toBuffer(checkinLink, { width: 320, margin: 2, errorCorrectionLevel: 'M' }), cid: 'participant-checkin-qr' })

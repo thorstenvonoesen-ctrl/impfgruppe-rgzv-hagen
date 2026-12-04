@@ -81,7 +81,7 @@ try {
   let result=await request(handler,body)
   assert.equal(result.code,201);assert.equal(result.body.emailSent,true);assert.equal(result.body.paymentAmount,5)
   assert.equal(sent.length,1);assert.equal(sent[0].to,'new@example.invalid')
-  assert.match(sent[0].html,/10\.01\.2027/);assert.match(sent[0].html,/#manage=/)
+  assert.match(sent[0].html,/10\.01\.2027/);assert.doesNotMatch(sent[0].html,/#manage=/)
   assert.equal(sent[0].attachments[0].content.subarray(1,4).toString(),'PNG')
   assert.equal((await request(handler,body)).code,409);assert.equal(sent.length,1)
   // Lost trigger after partial deployment: the RPC still guarantees the outbox.

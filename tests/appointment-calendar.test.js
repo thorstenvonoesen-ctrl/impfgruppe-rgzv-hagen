@@ -23,10 +23,9 @@ test('shared ICS uses Berlin winter/summer time, location, stable UID and safe U
   assert.equal(buildAppointmentCalendar({...appointment,date:'2027-02-30'}),null)
 })
 
-test('confirmation keeps the management link and QR code without calendar content',async()=>{
+test('confirmation keeps the QR code without management or calendar links',async()=>{
   const mail=await buildParticipantMail('registration',{id,email:'fixture@example.invalid',firstname:'Muster',checkin_token:'a'.repeat(64),payment_amount:5},appointment)
-  assert.match(mail.html,/Meine Anmeldung verwalten/)
-  assert.doesNotMatch(mail.html,/Im Kalender speichern|action=calendar/)
+  assert.doesNotMatch(mail.html,/href=|Im Kalender speichern/)
   assert.deepEqual(mail.attachments.map(({filename})=>filename),['check-in-qr-code.png'])
 })
 

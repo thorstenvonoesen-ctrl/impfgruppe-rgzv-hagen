@@ -68,8 +68,8 @@ test('all participant details, cash amount, distinct link and QR appear in confi
   for (const kind of ['registration','changed','reminder-7d','reminder-24h','appointment-change']) {
     const mail = await buildParticipantMail(kind,p,a)
     assert.match(mail.html, /Bitte mitbringen<\/strong><br>Bringen Sie zum Impftermin ein sauberes, verschließbares Gefäß/)
-    for (const text of ['Max &lt;script&gt;','20.06.2099','10:00','Musterstraße','Hühner: 8','Zwerghühner: 2','Gesamtzahl','Newcastle','10,00','vor Ort in bar','Meine Anmeldung verwalten']) assert.ok(mail.html.includes(text), `${kind}: ${text}`)
-    assert.match(mail.html, /#manage=/)
+    for (const text of ['Max &lt;script&gt;','20.06.2099','10:00','Musterstraße','Hühner: 8','Zwerghühner: 2','Gesamtzahl','Newcastle','10,00','vor Ort in bar']) assert.ok(mail.html.includes(text), `${kind}: ${text}`)
+    assert.equal(mail.html.includes('#manage='), kind !== 'registration')
     assert.doesNotMatch(mail.html, /PayPal|Stripe|Onlinezahlung/)
     assert.equal(mail.attachments[0].content.subarray(1,4).toString(),'PNG')
   }
