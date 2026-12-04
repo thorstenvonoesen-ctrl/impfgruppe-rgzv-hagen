@@ -22,6 +22,7 @@ export async function deliverMail(id, { db = createAdminSupabase(), transport = 
   if (!job) return { sent: false, skipped: true }
   let smtpStarted = false
   let accepted = false
+  let stage = 'data'
   try {
     if (job.kind.startsWith('reminder-') && !['reminder-7d', 'reminder-24h'].includes(job.kind)) {
       const result = await db.from('mail_deliveries').update({ status: 'skipped' }).eq('id', id)
@@ -33,7 +34,7 @@ export async function deliverMail(id, { db = createAdminSupabase(), transport = 
     if (['registration', 'changed', 'reminder-7d', 'reminder-24h', 'appointment-change'].includes(job.kind)) {
       const current = await db.from('participants').select('*').eq('id', job.participant_id).maybeSingle()
       const date = await db.from('vaccination_dates').select('*').eq('id', job.appointment_id).maybeSingle()
-      if (current.error || date.error) throw new Error('Datensatz konnte nicht geprüft werden.')
+      if (current.error || date.error) throw current.error || date.error
       if (!current.data || !date.data || !activeStatuses.includes(current.data.registration_status) || date.data.archived ||
           (['reminder-7d', 'reminder-24h', 'appointment-change'].includes(job.kind) && isTestAppointment(date.data))) {
         const result = await db.from('mail_deliveries').update({ status: 'skipped' }).eq('id', id)
@@ -65,6 +66,7 @@ export async function deliverMail(id, { db = createAdminSupabase(), transport = 
       }
       a = date.data
     }
+    stage = 'build'
     let mail
     if (job.kind === 'receipt') {
       const { buildPaymentReceiptEmailHtml, buildPaymentReceiptPdf } = await import('./payment/payment-receipt.js')
@@ -74,9 +76,11 @@ export async function deliverMail(id, { db = createAdminSupabase(), transport = 
       mail = await buildParticipantMail(job.kind, p, a, job.payload.options)
     }
     smtpStarted = true
+    stage = 'smtp'
     const info = await transport.sendMail({ ...mail, from: mailFrom(), to: job.recipient })
     if (!info?.messageId || info.rejected?.length) throw new Error('SMTP-Ergebnis nicht eindeutig.')
     accepted = true
+    stage = 'confirmation'
     const result = await db.from('mail_deliveries').update({ status: 'sent', sent_at: new Date().toISOString(), error_code: null }).eq('id', id).eq('status', 'sending')
     if (result.error) throw result.error
     if (job.kind === 'receipt') {
@@ -86,8 +90,13 @@ export async function deliverMail(id, { db = createAdminSupabase(), transport = 
     return { sent: true }
   } catch (error) {
     const status = accepted ? 'sent' : smtpStarted ? failureStatus(error) : 'failed'
-    const result = await db.from('mail_deliveries').update({ status, ...(accepted ? { sent_at: new Date().toISOString() } : {}), error_code: accepted ? 'MARKER_UPDATE' : String(error.code || 'MAIL_FAILURE').slice(0, 60), next_attempt_at: new Date(Date.now() + 15 * 60000).toISOString() }).eq('id', id)
-    console.error('MAIL_DELIVERY', { id, status, code: mailFailure(error).code, markerSaved: !result.error })
+    const failure = mailFailure(error)
+    const smtpStatus = Number(error.responseCode)
+    const code = failure.code !== 'MAIL_ERROR' ? failure.code
+      : stage === 'data' ? 'MAIL_DATA' : stage === 'build' ? 'MAIL_BUILD'
+      : smtpStatus >= 400 && smtpStatus < 600 ? 'ESMTP' : 'MAIL_FAILURE'
+    const result = await db.from('mail_deliveries').update({ status, ...(accepted ? { sent_at: new Date().toISOString() } : {}), error_code: accepted ? 'MARKER_UPDATE' : code, next_attempt_at: new Date(Date.now() + 15 * 60000).toISOString() }).eq('id', id)
+    console.error('MAIL_DELIVERY', { id, status, stage, code, smtpStatus: smtpStatus >= 400 && smtpStatus < 600 ? smtpStatus : undefined, markerSaved: !result.error })
     return { sent: accepted, status }
   }
 }

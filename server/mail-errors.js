@@ -23,6 +23,11 @@ export function mailFailure(error) {
     ESOCKET: 'Die sichere SMTP-Verbindung ist fehlgeschlagen. Host, Port und TLS prüfen.',
     ETIMEDOUT: 'Die SMTP-Verbindung hat das Zeitlimit überschritten. Den Versandstatus vor einem weiteren Versuch prüfen.',
     EENVELOPE: 'Der SMTP-Server hat Absender oder Empfänger abgelehnt.',
+    EMESSAGE: 'Der SMTP-Server hat die Nachricht abgelehnt.',
+    ESMTP: 'Der SMTP-Server hat die Anfrage abgelehnt.',
+    CHECKIN_TOKEN_INVALID: 'Der Check-in-QR-Code dieser Anmeldung fehlt oder ist ungültig.',
+    MAIL_DATA: 'Anmeldung oder Impftermin konnte für den Versand nicht geprüft werden.',
+    MAIL_BUILD: 'Die Bestätigung konnte aus den vorhandenen Anmeldedaten nicht erstellt werden.',
     INTERRUPTED: 'Der Versandlauf wurde unterbrochen. Zustellung anhand des SMTP-Protokolls prüfen; kein automatischer Neuversand.',
     MAIL_FAILURE: 'Die Zustellung konnte nicht bestätigt werden. Versandstatus und Serverprotokoll prüfen.'
   }
