@@ -1,4 +1,4 @@
-import React, { useState } from 'react'
+import React, { useCallback, useEffect, useState } from 'react'
 import { supabase } from './supabase.js'
 
 async function mailRequest(body) {
@@ -46,13 +46,13 @@ export function MailTestPanel({ clubId }) {
   const [deliveries, setDeliveries] = useState([])
   const [deliveryRetry, setDeliveryRetry] = useState(null)
   const [deliverySearch, setDeliverySearch] = useState('')
-  const [reminderDate, setReminderDate] = useState('2026-11-29')
+  const [reminderDate, setReminderDate] = useState('')
   const visibleDeliveries = deliveries.filter(row => [row.participantName,row.recipient,row.appointmentTitle,row.appointmentDate].join(' ').toLocaleLowerCase('de').includes(deliverySearch.trim().toLocaleLowerCase('de')))
   const confirmationWarning = result => [
     result.pendingConfirmations ? `${result.pendingConfirmations >= 100 ? 'Mindestens ' : ''}${result.pendingConfirmations} Bestätigungen warten auf die Erstellung eines Versandauftrags. Nach Datenbankreparatur „Offene Zustellungen fortsetzen“ verwenden.` : '',
     result.confirmationQueueWarning || '', result.reconcileError || ''
   ].filter(Boolean).join(' ')
-  async function run(action, kind, extra = {}) {
+  const run = useCallback(async (action, kind, extra = {}) => {
     const retryId = action === 'retry-delivery' ? kind : null
     if (retryId) setDeliveryRetry({ id: retryId, message: 'Wird erneut versucht …' })
     setBusy(true)
@@ -80,25 +80,16 @@ export function MailTestPanel({ clubId }) {
       if (retryId) setDeliveryRetry({ id: retryId, message: e.message })
       setMessage(e.message)
     } finally { setBusy(false) }
-  }
-  return <details className="card mail-test-panel admin-mail-tools">
-    <summary>E-Mail: Versandstatus und Tests</summary>
-    <p>Zusätzliche Versandwerkzeuge. Die regulären Bestätigungen werden automatisch versendet.</p>
-    <button className="small" disabled={busy || !clubId} onClick={() => open ? setOpen(false) : run('test-config')}>{open ? 'Versandwerkzeuge schließen' : 'Versandwerkzeuge öffnen'}</button>
-    <p role="status">{message}</p>
-    {open && <>
-      <p>{recipient ? `Alle Testmails gehen ausschließlich an ${recipient}.` : 'Testversand deaktiviert: MAIL_TEST_RECIPIENT muss mit Ihrer eigenen Testadresse konfiguriert werden.'} Es werden nur Musterdaten verwendet.</p>
-      <details className="mail-test-menu">
-        <summary aria-label="Testmail-Funktion auswählen">Testmail-Funktion auswählen</summary>
-        <div className="mail-test-menu-popup" role="group" aria-label="Verfügbare Testmails">
-          {types.map(([kind,label]) => <button className="small" key={kind} disabled={busy || !recipient} onClick={() => { if (window.confirm(`Diese Testmail ausschließlich an ${recipient} senden?`)) run('test-mail', kind) }}>{label} testen</button>)}
-        </div>
-      </details>
-      <p className="mail-test-actions"><button className="small" disabled={busy} onClick={() => run('mail-status')}>Versandstatus laden</button> <button className="small" disabled={busy} onClick={() => run('retry-pending')}>Offene Zustellungen fortsetzen</button></p>
-      <div className="mail-test-actions"><label>Fällige Erinnerungen für Impftermin am <input type="date" value={reminderDate} onChange={event => setReminderDate(event.target.value)} /></label> <button className="small" disabled={busy || !reminderDate} onClick={() => { if (window.confirm(`Nur fällige Erinnerungen für angemeldete Teilnehmer am ${reminderDate.split('-').reverse().join('.') } anstoßen? Andere E-Mail-Arten und Termine bleiben unberührt.`)) run('send-due-reminders', null, { appointmentDate: reminderDate }) }}>Fällige Erinnerungen jetzt senden</button></div>
-      <p>Unklare Zustellungen werden nicht automatisch erneut gesendet. Sie müssen zuerst anhand des SMTP-Protokolls geprüft werden.</p>
-      {deliveries.length > 0 && <>
-        <label>Anmeldung im Versandstatus suchen<input type="search" placeholder="Name, E-Mail oder Impftermin" value={deliverySearch} onChange={event=>setDeliverySearch(event.target.value)} /></label>
+  }, [clubId])
+  useEffect(() => { void run('mail-status') }, [run])
+
+  return <section className="card mail-test-panel" aria-label="Versandstatus">
+    <div className="mail-test-actions">
+      <label>Anmeldung suchen<input type="search" placeholder="Name, E-Mail oder Impftermin" value={deliverySearch} onChange={event=>setDeliverySearch(event.target.value)} /></label>
+      <button className="small" disabled={busy} onClick={() => run('mail-status')}>Aktualisieren</button>
+    </div>
+    <p role="status">{message || (busy ? 'Versandstatus wird geladen …' : '')}</p>
+    {deliveries.length > 0 && <>
         <p>Bis zu 100 aktuelle Versandaufträge. Archivierte Impftermine sind ausgeblendet.</p>
         <div className="table-wrap"><table>
           <thead><tr><th>Anmeldung / Impftermin</th><th>Mailtyp</th><th>Empfänger</th><th>Status</th><th>Versuche</th><th>Zeitpunkt</th></tr></thead>
@@ -111,7 +102,26 @@ export function MailTestPanel({ clubId }) {
             <td>{row.attempts}</td><td>{new Date(row.sent_at || row.created_at).toLocaleString('de-DE')}</td>
           </tr>)}{!visibleDeliveries.length && <tr><td colSpan={6}>Keine passenden Versandaufträge gefunden.</td></tr>}</tbody>
         </table></div>
-      </>}
     </>}
-  </details>
+    <details className="admin-mail-tools" onToggle={event => {
+      if (event.currentTarget.open && !open) void run('test-config')
+    }}>
+      <summary>Testmails und Versandwerkzeuge</summary>
+      {open && <>
+        <p>{recipient ? `Testmails mit Musterdaten gehen an ${recipient}.` : 'Für Testmails muss eine Testadresse konfiguriert sein.'}</p>
+        <details className="mail-test-menu">
+          <summary>Testmail auswählen</summary>
+          <div className="mail-test-menu-popup" role="group" aria-label="Verfügbare Testmails">
+            {types.map(([kind,label]) => <button className="small" key={kind} disabled={busy || !recipient} onClick={() => { if (window.confirm(`Diese Testmail an ${recipient} senden?`)) run('test-mail', kind) }}>{label} testen</button>)}
+          </div>
+        </details>
+      </>}
+      <p><button className="small" disabled={busy} onClick={() => run('retry-pending')}>Offene Zustellungen fortsetzen</button></p>
+      <div className="mail-test-actions">
+        <label>Impftermin für fällige Erinnerungen<input type="date" value={reminderDate} onChange={event => setReminderDate(event.target.value)} /></label>
+        <button className="small" disabled={busy || !reminderDate} onClick={() => { if (window.confirm(`Fällige Erinnerungen für den Impftermin am ${reminderDate.split('-').reverse().join('.')} senden?`)) run('send-due-reminders', null, { appointmentDate: reminderDate }) }}>Fällige Erinnerungen senden</button>
+      </div>
+      <p>Bei unklarer Zustellung zuerst das SMTP-Protokoll prüfen.</p>
+    </details>
+  </section>
 }

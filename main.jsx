@@ -5865,6 +5865,7 @@ function AdminDashboard({ onLogout, logoutError, adminContext }) {
   const adminSections = [
     ['overview', 'Übersicht'], ['checkin', 'Check-in'], ['appointments', 'Impftermine'],
     ['participants', 'Teilnehmer'], ['archive', 'Archiv'],
+    ...(['clubadmin', 'superadmin'].includes(adminContext?.role) ? [['mail', 'Versandstatus']] : []),
     ...(adminContext?.role === 'superadmin' ? [['administration', 'Adminverwaltung']] : []),
     ...(['clubadmin', 'superadmin'].includes(adminContext?.role) ? [['members', 'Mitglieder']] : [])
   ]
@@ -7356,7 +7357,8 @@ doc.text(`Impftermin: ${v.title} - ${v.date}`, 14, 40)
 ))}
 
 </section>
-      <MailTestPanel clubId={adminClubId} /></>}
+      </>}
+      {activeAdminSection === 'mail' && canManageMembers && adminClubId && <MailTestPanel key={adminClubId} clubId={adminClubId} />}
       {activeAdminSection === 'administration' && adminContext?.role === 'superadmin' && <section className="card"><h2>Administratoren verwalten</h2><button type="button" className="primary" onClick={openAdminManagement}>Adminverwaltung öffnen</button></section>}
       {activeAdminSection === 'archive' && <section id="vaccination-date-archive" className="card admin-archive-card">
         <div className="archive-heading">
