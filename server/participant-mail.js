@@ -25,6 +25,7 @@ export async function buildParticipantMail(kind, p, a, { test = false, clubSlug,
     'new-appointment': 'Ein neuer Newcastle-Impftermin steht zur Anmeldung zur Verfügung.'
   }[kind]
   let html = `<h2>${e(mailSubjects[kind])}</h2><p>${p.firstname || p.lastname ? `Hallo ${e(p.firstname)} ${e(p.lastname)},` : 'Guten Tag,'}</p><p>${intro}</p>${appointment}`
+  if (kind === 'registration') html += '<p>Wenn Sie Ihren gebuchten Impftermin ändern möchten, antworten Sie bitte auf diese E-Mail.</p>'
   if (['registration', 'changed', 'reminder-7d', 'reminder-24h', 'appointment-change'].includes(kind)) {
     html += `<p><strong>Bitte mitbringen</strong><br>${e(bringVaccineContainer)}</p>`
   }
