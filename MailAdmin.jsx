@@ -44,6 +44,7 @@ export function MailTestPanel({ clubId }) {
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')
   const [deliveries, setDeliveries] = useState([])
+  const [deliveryRetry, setDeliveryRetry] = useState(null)
   const [deliverySearch, setDeliverySearch] = useState('')
   const [reminderDate, setReminderDate] = useState('2026-11-29')
   const visibleDeliveries = deliveries.filter(row => [row.participantName,row.recipient,row.appointmentTitle,row.appointmentDate].join(' ').toLocaleLowerCase('de').includes(deliverySearch.trim().toLocaleLowerCase('de')))
@@ -52,9 +53,15 @@ export function MailTestPanel({ clubId }) {
     result.confirmationQueueWarning || '', result.reconcileError || ''
   ].filter(Boolean).join(' ')
   async function run(action, kind, extra = {}) {
+    const retryId = action === 'retry-delivery' ? kind : null
+    if (retryId) setDeliveryRetry({ id: retryId, message: 'Wird erneut versucht …' })
     setBusy(true)
     try {
       const result = await mailRequest({ action, clubId, ...(action === 'retry-delivery' ? { deliveryId: kind } : { kind }), ...extra })
+      if (retryId) {
+        const message = result.sent ? 'An Mailserver übergeben.' : result.failed ? 'Erneuter Versand fehlgeschlagen.' : result.uncertain ? 'Zustellung unklar. Bitte Versandstatus prüfen.' : 'Kein Versand bestätigt. Bitte Versandstatus prüfen.'
+        setDeliveryRetry({ id: retryId, message })
+      }
       if (action === 'test-config') { setRecipient(result.recipient); setOpen(true) }
       else if (action === 'mail-status') {
         setDeliveries(result.deliveries)
@@ -69,7 +76,10 @@ export function MailTestPanel({ clubId }) {
           if(warning)setMessage(message=>`${message} ${warning}`)
         }
       }
-    } catch (e) { setMessage(e.message) } finally { setBusy(false) }
+    } catch (e) {
+      if (retryId) setDeliveryRetry({ id: retryId, message: e.message })
+      setMessage(e.message)
+    } finally { setBusy(false) }
   }
   return <details className="card mail-test-panel admin-mail-tools">
     <summary>E-Mail: Versandstatus und Tests</summary>
@@ -95,7 +105,9 @@ export function MailTestPanel({ clubId }) {
           <tbody>{visibleDeliveries.map(row => <tr key={row.id}>
             <td>{row.participantName || (row.participant_id ? 'Anmeldung nicht mehr vorhanden' : 'Ohne einzelne Anmeldung')}<br/>{row.appointmentTitle}{row.appointmentDate ? ` · ${row.appointmentDate.split('-').reverse().join('.')}` : ''}</td>
             <td>{types.find(([kind]) => kind === row.kind)?.[1] || row.kind}</td><td>{row.recipient}</td>
-            <td>{({ pending: 'Vorgemerkt', sending: 'Wird versendet', sent: 'An Mailserver übergeben', failed: 'Fehlgeschlagen', uncertain: 'Zustellung unklar', skipped: 'Übersprungen' })[row.status] || row.status}{row.error ? ` – ${row.error}` : ''}{row.status === 'failed' && <button className="small" disabled={busy} onClick={() => run('retry-delivery', row.id)}>Erneut versuchen</button>}</td>
+            <td>{({ pending: 'Vorgemerkt', sending: 'Wird versendet', sent: 'An Mailserver übergeben', failed: 'Fehlgeschlagen', uncertain: 'Zustellung unklar', skipped: 'Übersprungen' })[row.status] || row.status}{row.error ? ` – ${row.error}` : ''}{row.status === 'failed' && <button type="button" className="small" disabled={busy} onClick={() => run('retry-delivery', row.id)}>Erneut versuchen</button>}
+              <div role="status">{deliveryRetry?.id === row.id ? deliveryRetry.message : ''}</div>
+            </td>
             <td>{row.attempts}</td><td>{new Date(row.sent_at || row.created_at).toLocaleString('de-DE')}</td>
           </tr>)}{!visibleDeliveries.length && <tr><td colSpan={6}>Keine passenden Versandaufträge gefunden.</td></tr>}</tbody>
         </table></div>
