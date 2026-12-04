@@ -23,13 +23,11 @@ test('shared ICS uses Berlin winter/summer time, location, stable UID and safe U
   assert.equal(buildAppointmentCalendar({...appointment,date:'2027-02-30'}),null)
 })
 
-test('confirmation offers calendar download and ICS attachment without personal data or mail delivery',async()=>{
+test('confirmation keeps the management link and QR code without calendar content',async()=>{
   const mail=await buildParticipantMail('registration',{id,email:'fixture@example.invalid',firstname:'Muster',checkin_token:'a'.repeat(64),payment_amount:5},appointment)
-  assert.match(mail.html,/Im Kalender speichern/)
-  assert.match(mail.html,/action=calendar&amp;token=/)
-  const withoutTimestamp=value=>value.replace(/DTSTAMP:.+\r\n/,'')
-  assert.equal(withoutTimestamp(mail.attachments.find(a=>a.filename==='impftermin.ics').content),withoutTimestamp(buildAppointmentCalendar(appointment)))
-  assert.doesNotMatch(mail.attachments.find(a=>a.filename==='impftermin.ics').content,/fixture@example|token=|ATTENDEE/)
+  assert.match(mail.html,/Meine Anmeldung verwalten/)
+  assert.doesNotMatch(mail.html,/Im Kalender speichern|action=calendar/)
+  assert.deepEqual(mail.attachments.map(({filename})=>filename),['check-in-qr-code.png'])
 })
 
 test('calendar endpoint checks signed link, current participant/club, missing and cancelled records',async()=>{
