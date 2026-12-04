@@ -212,7 +212,12 @@ return async function handler(req, res) {
       return res.status(200).json(await drainMail({ clubId, participantId: retry.participant_id || undefined, appointmentId: retry.appointment_id || undefined, kind: retry.kind, limit: 1, db: supabase, transport, deliveryId: req.body.deliveryId }))
     }
     if (action === 'mail-status') {
-      const { data, error } = await supabase.from('mail_deliveries').select('id,participant_id,appointment_id,kind,recipient,status,attempts,created_at,sent_at,error_code').eq('club_id', clubId).order('created_at', { ascending: false }).limit(100)
+      const { data, error } = await supabase.from('mail_deliveries')
+        .select('id,participant_id,appointment_id,kind,recipient,status,attempts,created_at,sent_at,error_code,archived_appointment:vaccination_dates()')
+        .eq('club_id', clubId)
+        .eq('archived_appointment.archived', true)
+        .is('archived_appointment', null)
+        .order('created_at', { ascending: false }).limit(100)
       if (error) throw error
       const participantIds = [...new Set((data || []).map(row => row.participant_id).filter(Boolean))]
       const appointmentIds = [...new Set((data || []).map(row => row.appointment_id).filter(Boolean))]

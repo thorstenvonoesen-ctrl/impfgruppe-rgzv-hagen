@@ -99,7 +99,7 @@ export function MailTestPanel({ clubId }) {
       <p>Unklare Zustellungen werden nicht automatisch erneut gesendet. Sie müssen zuerst anhand des SMTP-Protokolls geprüft werden.</p>
       {deliveries.length > 0 && <>
         <label>Anmeldung im Versandstatus suchen<input type="search" placeholder="Name, E-Mail oder Impftermin" value={deliverySearch} onChange={event=>setDeliverySearch(event.target.value)} /></label>
-        <p>Die letzten 100 Versandaufträge. Bestätigungen und Erinnerungen sind dem jeweiligen Teilnehmer und Impftermin zugeordnet.</p>
+        <p>Bis zu 100 aktuelle Versandaufträge. Archivierte Impftermine sind ausgeblendet.</p>
         <div className="table-wrap"><table>
           <thead><tr><th>Anmeldung / Impftermin</th><th>Mailtyp</th><th>Empfänger</th><th>Status</th><th>Versuche</th><th>Zeitpunkt</th></tr></thead>
           <tbody>{visibleDeliveries.map(row => <tr key={row.id}>
