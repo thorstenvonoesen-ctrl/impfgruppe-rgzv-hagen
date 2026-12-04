@@ -92,11 +92,16 @@ export async function deliverMail(id, { db = createAdminSupabase(), transport = 
     const status = accepted ? 'sent' : smtpStarted ? failureStatus(error) : 'failed'
     const failure = mailFailure(error)
     const smtpStatus = Number(error.responseCode)
+    const smtpResponse = stage === 'smtp' && typeof error.response === 'string' ? error.response : ''
+    const enhancedStatus = /^\d{3}[ -]([245]\.\d{1,3}\.\d{1,3})\b/.exec(smtpResponse)?.[1]
+    const rejectionReason = /message contains a dangerous attachment/i.test(smtpResponse) ? 'attachment-blocked'
+      : /sending of spam is not permitted/i.test(smtpResponse) ? 'spam-filter'
+      : /refused by local policy/i.test(smtpResponse) ? 'local-policy' : undefined
     const code = failure.code !== 'MAIL_ERROR' ? failure.code
       : stage === 'data' ? 'MAIL_DATA' : stage === 'build' ? 'MAIL_BUILD'
       : smtpStatus >= 400 && smtpStatus < 600 ? 'ESMTP' : 'MAIL_FAILURE'
     const result = await db.from('mail_deliveries').update({ status, ...(accepted ? { sent_at: new Date().toISOString() } : {}), error_code: accepted ? 'MARKER_UPDATE' : code, next_attempt_at: new Date(Date.now() + 15 * 60000).toISOString() }).eq('id', id)
-    console.error('MAIL_DELIVERY', { id, status, stage, code, smtpStatus: smtpStatus >= 400 && smtpStatus < 600 ? smtpStatus : undefined, markerSaved: !result.error })
+    console.error('MAIL_DELIVERY', { id, status, stage, code, smtpStatus: smtpStatus >= 400 && smtpStatus < 600 ? smtpStatus : undefined, enhancedStatus, rejectionReason, markerSaved: !result.error })
     return { sent: accepted, status }
   }
 }
