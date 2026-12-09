@@ -1756,6 +1756,10 @@ body { background: #163a2f; }
 .vaccination-edit-modal .vaccination-address-fields { margin: 0; padding-top: 4px; border-top: 1px solid rgba(255,255,255,.12); }
 .vaccination-modal-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 5px; }
 .vaccination-modal-actions .primary,.vaccination-modal-actions .ghost { width: auto; margin: 0; }
+.signed-certificate-recipients { max-height: 28vh; overflow-y: auto; overflow-wrap: anywhere; padding-left: 1.4rem; }
+.signed-certificate-recipients li { margin-block: 0.4rem; }
+.signed-certificate-recipients label { display: inline; }
+.signed-certificate-recipients input[type="checkbox"] { width: auto; margin-right: 0.5rem; }
 .smart-assistant-eyebrow { display: inline-flex; margin-bottom: 12px; padding: 6px 10px; color: #8b4b26; font-size: 12px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; background: rgba(242,140,40,.14); border: 1px solid rgba(254,215,170,.24); border-radius: 999px; }
 .admin-modal-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 18px; }
 .admin-modal-heading h2 { margin: 0; }

@@ -9,6 +9,7 @@ import { deleteParticipantRegistration } from './participant-delete.js'
 import { fetchAppointmentParticipants } from './appointment-participants.js'
 import { bringVaccineContainer } from './appointment-preparation.js'
 import { MailCampaign, MailTestPanel } from './MailAdmin.jsx'
+import SignedVaccinationCertificate from './SignedVaccinationCertificate.jsx'
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { Syringe, ShieldCheck, Users, Euro, Download, Search, Lock, LogOut, CalendarDays, Navigation, FileText, Mail, QrCode, Check, ScanLine } from 'lucide-react'
@@ -5892,6 +5893,7 @@ const [newDateNote, setNewDateNote] = useState('')
   const [newDateAddress, setNewDateAddress] = useState(emptyVaccinationAddress())
   const [editingVaccinationDate, setEditingVaccinationDate] = useState(null)
   const [vetSendDate, setVetSendDate] = useState(null)
+  const [signedCertificateDate, setSignedCertificateDate] = useState(null)
   const [vetSending, setVetSending] = useState(false)
   const [smartAssistant, setSmartAssistant] = useState(null)
   const [smartAssistantLoading, setSmartAssistantLoading] = useState(true)
@@ -7089,6 +7091,11 @@ doc.text(`Impftermin: ${v.title} - ${v.date}`, 14, 40)
   )}
 
   {mailDialogOpen && selectedDate && <MailCampaign appointment={selectedDate} kind={campaignKind} onClose={() => setMailDialogOpen(false)} />}
+  {signedCertificateDate && <SignedVaccinationCertificate
+    appointment={signedCertificateDate}
+    dateLabel={formatGermanVaccinationDate(signedCertificateDate.date)}
+    onClose={() => setSignedCertificateDate(null)}
+  />}
   {vetSendDate && (
     <div className="modal">
       <section className="modal-card vet-send-modal" role="dialog" aria-modal="true" aria-labelledby="vet-send-title">
@@ -7335,6 +7342,11 @@ doc.text(`Impftermin: ${v.title} - ${v.date}`, 14, 40)
   >
     {vetSending && String(vetSendDate?.id) === String(v.id) ? 'Wird gesendet …' : 'Tierarzt'}
   </button>
+  {!isTestVaccinationDate(v) && canSendVetCertificate(v) && (
+    <button type="button" className="small" onClick={() => setSignedCertificateDate(v)}>
+      Unterschriebene Bescheinigung
+    </button>
+  )}
 
   <button
     className="small"
@@ -7377,6 +7389,7 @@ doc.text(`Impftermin: ${v.title} - ${v.date}`, 14, 40)
                 <div className="archive-actions">
                   <button className="small" onClick={() => setSelectedArchivedDate(date)}>Öffnen</button>
                   <button className="small" onClick={() => pdfForVaccinationDate(date)}>PDF</button>
+                  {!isTestVaccinationDate(date) && <button type="button" className="small" onClick={() => setSignedCertificateDate(date)}>Unterschriebene Bescheinigung</button>}
                   <button className="small" onClick={() => cashReportForVaccinationDate(date)}>Kassenbericht</button>
                   {canManageArchive && <button className="small" onClick={() => setArchiveActionTarget(date)}>Aus Archiv zurückholen</button>}
                 </div>
