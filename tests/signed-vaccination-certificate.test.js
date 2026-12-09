@@ -15,7 +15,7 @@ function fixture(sendMail) {
   const appointment = { id: appointmentId, club_id: 'our-club', date: '2025-01-01', archived: false }
   const membership = { user_id: 'admin', club_id: 'our-club', role: 'clubadmin', active: true }
   const participant = { id: participantId, club_id: 'our-club', vaccination_date_id: appointmentId,
-    checked_in: true, registration_status: 'completed', email: 'person@example.org' }
+    checked_in: true, registration_status: 'completed', firstname: 'Anna', lastname: 'Muster & Sohn', email: 'person@example.org' }
   const unchecked = { ...participant, id: otherParticipantId, checked_in: false, email: 'unchecked@example.org' }
   const rows = {
     vaccination_dates: [appointment],
@@ -110,6 +110,11 @@ test('sends the original PDF once, even with concurrent requests', async () => {
   assert.deepEqual(responses.map(response => response.code).sort(), [200, 409])
   assert.equal(messages.length, 1)
   assert.equal(messages[0].to.address, recipient.confirmedEmail)
+  assert.match(messages[0].html, /Guten Tag Anna Muster &amp; Sohn,/)
+  assert.match(messages[0].html, /vielen Dank, dass Sie am 01\.01\.2025/)
+  assert.equal((messages[0].html.match(/padding:0 0 18px/g) || []).length, 7)
+  assert.match(messages[0].text, /^Guten Tag Anna Muster & Sohn,\n\nvielen Dank/)
+  assert.match(messages[0].text, /Mit freundlichen Grüßen\n\nRainer Koplin\nImpfwart/)
   assert.deepEqual(messages[0].attachments[0].content, pdf)
   assert.equal((await request('status')).body.recipients[0].status, 'sent')
 })

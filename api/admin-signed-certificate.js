@@ -1,7 +1,6 @@
 import { createAdminSupabase, getBearerToken } from '../server/_supabase-admin.js'
 import { clubMailTransporter, mailFrom } from '../server/mail-transport.js'
-import { emailSignatureHtml } from '../server/_email-signature.js'
-import { activeStatuses, berlinInstant, formatDate, isTestAppointment, validEmail } from '../server/mail-rules.js'
+import { activeStatuses, berlinInstant, escapeHtml, formatDate, isTestAppointment, validEmail } from '../server/mail-rules.js'
 
 const certificates = 'signed_vaccination_certificates'
 const deliveries = 'signed_vaccination_certificate_deliveries'
@@ -76,12 +75,32 @@ async function sendCertificate(db, transporter, appointment, body, res) {
   }
 
   const date = formatDate(appointment.date)
+  const name = [participant.firstname, participant.lastname].map(part => String(part || '').trim()).filter(Boolean).join(' ')
+  const paragraphs = [
+    name ? `Guten Tag ${name},` : 'Guten Tag,',
+    `vielen Dank, dass Sie am ${date} bei unserer Newcastle-Sammelimpfung dabei waren.`,
+    'Anbei senden wir Ihnen die vom Tierarzt unterschriebene Sammelimpfbescheinigung als PDF für Ihre Unterlagen.',
+    'Wenn Sie Fragen zur Bescheinigung haben, melden Sie sich gerne bei uns.',
+    'Mit freundlichen Grüßen',
+    'Rainer Koplin\nImpfwart\nRGZV Hagen und Umgebung seit 1903 e. V.',
+    'Kontakt\nThorsten von Oesen\nE-Mail: t.von-oesen@rgzv-hagen-westfalen.de'
+  ]
   try {
     await transporter.sendMail({
       from: mailFrom(),
       to: { address: email, name: '' },
       subject: `Unterschriebene Sammelimpfbescheinigung vom ${date}`,
-      html: `<p>Guten Tag,</p><p>im Anhang finden Sie die vom Tierarzt unterschriebene Sammelimpfbescheinigung für den Impftermin vom ${date}.</p>${emailSignatureHtml()}`,
+      text: paragraphs.join('\n\n'),
+      html: `
+        <table role="presentation" width="100%" border="0" cellpadding="0" cellspacing="0">
+          ${paragraphs.map(paragraph => `
+            <tr>
+              <td style="padding:0 0 18px;font-family:Arial,sans-serif;font-size:16px;line-height:24px">
+                ${escapeHtml(paragraph).replaceAll('\n', '<br>')}
+              </td>
+            </tr>`).join('')}
+        </table>
+      `,
       attachments: [{
         filename: `Sammelimpfbescheinigung-${appointment.date}.pdf`,
         content: Buffer.from(certificate.pdf_base64, 'base64'),
