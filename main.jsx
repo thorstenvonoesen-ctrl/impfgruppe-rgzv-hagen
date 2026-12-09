@@ -195,6 +195,14 @@ function formatParticipantAnimals(participant) {
   return details ? `${details} – Gesamt: ${total}` : `Gesamt: ${total}`
 }
 
+const participantNameCollator = new Intl.Collator('de', { sensitivity: 'base' })
+
+function compareParticipantNames(left, right) {
+  return participantNameCollator.compare(left.lastname?.trim() || '', right.lastname?.trim() || '') ||
+    participantNameCollator.compare(left.firstname?.trim() || '', right.firstname?.trim() || '') ||
+    String(left.id ?? '').localeCompare(String(right.id ?? ''))
+}
+
 function checkedInParticipantsForVaccinationDate(participants, vaccinationDate) {
   if (!vaccinationDate?.id) return []
   return participants.filter(participant =>
@@ -6601,7 +6609,7 @@ setIsVaccinationDay(
   async function pdfForVaccinationDate(v) {
   const list = allBindingParticipants.filter(
     p => String(p.vaccination_date_id) === String(v.id)
-  )
+  ).sort(compareParticipantNames)
 
   const doc = new jsPDF({ orientation: 'landscape' })
     
@@ -6682,7 +6690,7 @@ doc.text(`Impftermin: ${v.title} - ${v.date}`, 14, 40)
       autoTable(doc, {
         startY: 120,
         head: [['Name', 'Adresse', 'TSK Betriebsnummer', 'Tierzahl']],
-        body: list.map(participant => [
+        body: [...list].sort(compareParticipantNames).map(participant => [
           `${participant.firstname || ''} ${participant.lastname || ''}`.trim(),
           `${participant.street || ''} ${participant.housenumber || ''}, ${participant.zipcode || ''} ${participant.city || ''}`.trim(),
           participant.tsk_number || '',
@@ -7671,7 +7679,7 @@ function ExportButtons({ participants, certificateParticipants, vaccinationDates
     const doc = new jsPDF({ orientation: 'landscape', format: 'a4' })
     autoTable(doc, {
       head:[['Name','Adresse','E-Mail','TSK','Tierzahl','Impfung','Zahlung']],
-      body: participants.map(p => [
+      body: [...participants].sort(compareParticipantNames).map(p => [
         `${p.firstname} ${p.lastname}`,
         `${p.street||''} ${p.housenumber||''}, ${p.zipcode||''} ${p.city||''}`,
         p.email || '',
@@ -7716,7 +7724,7 @@ function ExportButtons({ participants, certificateParticipants, vaccinationDates
     autoTable(doc, {
       startY: 120,
       head:[['Name','Adresse','TSK Betriebsnummer','Tierzahl']],
-      body: checkedParticipants.map(p => [
+      body: [...checkedParticipants].sort(compareParticipantNames).map(p => [
         `${p.firstname} ${p.lastname}`,
         `${p.street||''} ${p.housenumber||''}, ${p.zipcode||''} ${p.city||''}`,
         p.tsk_number || '',
@@ -7777,7 +7785,7 @@ function ExportButtons({ participants, certificateParticipants, vaccinationDates
     autoTable(doc, {
       startY: 120,
       head:[['Name','Adresse','TSK Betriebsnummer','Tierzahl']],
-      body: checkedParticipants.map(p => [
+      body: [...checkedParticipants].sort(compareParticipantNames).map(p => [
         `${p.firstname} ${p.lastname}`,
         `${p.street||''} ${p.housenumber||''}, ${p.zipcode||''} ${p.city||''}`,
         p.tsk_number || '',
