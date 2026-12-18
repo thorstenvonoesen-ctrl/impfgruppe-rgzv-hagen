@@ -1,21 +1,14 @@
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto'
 import { getBearerToken } from './_supabase-admin.js'
-import { activeStatuses, canEditRegistration, isTestAppointment, normalizeEmail, previousRecipients, validEmail } from './mail-rules.js'
+import { activeStatuses, canEditRegistration, isTestAppointment, normalizeEmail, validEmail } from './mail-rules.js'
 import { drainMail } from './mail-delivery.js'
 import { smtpOptions } from './mail-transport.js'
 import { mailError, mailFailure } from './mail-errors.js'
 import { publicBaseUrl } from './mail-rules.js'
 import { reconcileRegistrationConfirmations } from './registration-confirmation.js'
 
-export async function allRows(makeQuery) {
-  const rows = []
-  for (let offset = 0; ; offset += 500) {
-    const { data, error } = await makeQuery().range(offset, offset + 499)
-    if (error) throw error
-    rows.push(...data)
-    if (data.length < 500) return rows
-  }
-}
+import { allRows, reminderAudience } from './reminder-audience.js'
+export { allRows }
 export async function authorizeMailAdmin(req, db, clubId) {
   const token = getBearerToken(req)
   if (!token) return false
@@ -84,11 +77,11 @@ export async function handleMailCampaign(req, res, db, { transport, validateConf
   if (kind === 'appointment-change' && (!changes.length || changes.some(c => !['Datum','Uhrzeit','Treffpunkt'].includes(c)))) return res.status(400).json({ error: 'Bitte die geänderten Angaben auswählen.' })
   const { data: club, error: clubError } = await db.from('clubs').select('slug').eq('id', a.club_id).single()
   if (clubError) throw clubError
-  let people
+  let people, summary
   if (kind === 'new-appointment') {
-    const dates = await allRows(() => db.from('vaccination_dates').select('*').eq('club_id', a.club_id).lt('date', a.date).order('id'))
-    const past = await allRows(() => db.from('participants').select('club_id,firstname,lastname,email,checked_in,registration_status,vaccination_date_id').eq('club_id', a.club_id).eq('checked_in', true).in('registration_status', activeStatuses).order('id'))
-    people = previousRecipients(past, dates, a)
+    const audience = await reminderAudience(db, a)
+    people = audience.people
+    summary = audience.summary
   } else {
     people = await allRows(() => db.from('participants').select('*').eq('club_id', a.club_id).eq('vaccination_date_id', a.id).in('registration_status', activeStatuses).order('id'))
     people = [...new Map(people.filter(p => validEmail(normalizeEmail(p.email))).map(p => [normalizeEmail(p.email), p])).values()]
@@ -99,8 +92,8 @@ export async function handleMailCampaign(req, res, db, { transport, validateConf
   if (existing.error) throw existing.error
   // Fail before confirming/creating any new jobs. Never contact SMTP for preview.
   if (!existing.data) validateConfig()
-  const fingerprint = digest({ batchKey, details, changes: [...changes].sort(), recipients: people.map(p => normalizeEmail(p.email)).sort() })
-  if (action === 'preview-campaign') return res.status(200).json({ count: people.length, alreadyQueued: Boolean(existing.data), previewToken: makePreviewToken(fingerprint), appointment: details })
+  const fingerprint = digest({ batchKey, details, changes: [...changes].sort(), recipients: summary ? [a.club_id, people, summary.names] : people.map(p => normalizeEmail(p.email)).sort() })
+  if (action === 'preview-campaign') return res.status(200).json({ ...summary, count: people.length, alreadyQueued: Boolean(existing.data), previewToken: makePreviewToken(fingerprint), appointment: details })
   if (!checkPreviewToken(previewToken, fingerprint)) return res.status(409).json({ error: 'Vorschau abgelaufen oder Empfängerliste/Termin geändert. Bitte erneut prüfen.' })
   if (existing.data) return res.status(409).json({ error: 'Dieser Rundversand wurde bereits vorgemerkt. Offene Zustellungen werden automatisch fortgesetzt.' })
   const deliveries = people.map(p => ({ recipient: normalizeEmail(p.email), participant_id: p.id || null, payload: { participant: p, appointment: a, options: { clubSlug: club.slug, changes } } }))

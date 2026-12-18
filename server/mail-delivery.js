@@ -1,3 +1,4 @@
+import { reminderAudience } from './reminder-audience.js'
 import { createAdminSupabase } from './_supabase-admin.js'
 import { clubMailTransporter, mailFrom } from './mail-transport.js'
 import { activeStatuses, isTestAppointment, reminderDue, validEmail } from './mail-rules.js'
@@ -59,7 +60,10 @@ export async function deliverMail(id, { db = createAdminSupabase(), transport = 
       const date = await db.from('vaccination_dates').select('*').eq('id', job.appointment_id).maybeSingle()
       if (date.error) throw date.error
       const { canEditRegistration } = await import('./mail-rules.js')
-      if (!date.data || isTestAppointment(date.data) || !canEditRegistration(date.data)) {
+      const target = date.data
+      const open = target && target.club_id === job.club_id && !isTestAppointment(target) && canEditRegistration(target)
+      const recipient = open && (await reminderAudience(db, target)).people.find(person => person.email === job.recipient)
+      if (!recipient || recipient.firstname !== p.firstname || recipient.lastname !== p.lastname) {
         const skipped = await db.from('mail_deliveries').update({ status: 'skipped' }).eq('id', id)
         if (skipped.error) throw skipped.error
         return { sent: false, skipped: true }

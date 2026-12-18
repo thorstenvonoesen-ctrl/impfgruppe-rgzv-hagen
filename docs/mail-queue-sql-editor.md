@@ -68,7 +68,7 @@ fehlender historischer Teilnahme-/Check-in-Status nicht geraten oder nachgetrage
 
 ## Weitere Konfiguration
 
-Die SQL-Reparatur behebt die Warteschlange für „Frühere Teilnehmer informieren“,
+Die SQL-Reparatur behebt die Warteschlange für „Noch nicht angemeldete Teilnehmer erinnern“,
 Terminänderungs-Rundschreiben und die vorhandene manuelle Status-/Fortsetzenfunktion.
 Sie installiert nicht die zusätzlichen Teilnehmer-Trigger oder die Erinnerungs-
 Cron-Funktion aus der ursprünglichen Systemmigration. Für automatische Erinnerungen

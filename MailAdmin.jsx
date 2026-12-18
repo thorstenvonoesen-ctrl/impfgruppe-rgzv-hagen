@@ -15,6 +15,18 @@ export function MailCampaign({ appointment, kind, onClose }) {
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')
   const isNew = kind === 'new-appointment'
+  useEffect(() => {
+    if (!isNew) return
+    let active = true
+    setBusy(true)
+    setPreview(null)
+    setMessage('')
+    mailRequest({ action: 'preview-campaign', vaccinationDateId: appointment.id, kind })
+      .then(result => { if (active) setPreview(result) })
+      .catch(error => { if (active) setMessage(error.message) })
+      .finally(() => { if (active) setBusy(false) })
+    return () => { active = false }
+  }, [appointment.id, isNew, kind])
   async function run(action) {
     setBusy(true)
     setMessage('')
@@ -24,12 +36,23 @@ export function MailCampaign({ appointment, kind, onClose }) {
       else { setPreview(null); setMessage(`${result.queued} Nachrichten neu vorgemerkt, ${result.sent} an den Mailserver übergeben, ${result.failed || 0} fehlgeschlagen, ${result.uncertain || 0} unklar. Versandstatus prüfen; offene Zustellungen können dort fortgesetzt werden.`) }
     } catch (e) { setMessage(e.message); setPreview(null) } finally { setBusy(false) }
   }
-  return <div className="modal"><section className="card" role="dialog" aria-modal="true" aria-labelledby="mail-campaign-title">
-    <h2 id="mail-campaign-title">{isNew ? 'Frühere Teilnehmer informieren' : 'Teilnehmer über Änderung informieren'}</h2>
+  return <div className="modal"><section className="card" style={isNew ? { maxHeight: '90vh', overflowY: 'auto', width: 'min(640px, 100%)' } : undefined} role="dialog" aria-modal="true" aria-labelledby="mail-campaign-title">
+    <h2 id="mail-campaign-title">{isNew ? 'Noch nicht angemeldete Teilnehmer erinnern' : 'Teilnehmer über Änderung informieren'}</h2>
     <p>{appointment.title} · {appointment.date?.split('-').reverse().join('.')}</p>
     <p>Es werden die aktuell gespeicherten Termindaten versendet. Das Bearbeiten eines Termins allein löst keinen Versand aus.</p>
     {!isNew && <fieldset disabled={busy}><legend>Was wurde geändert?</legend>{['Datum','Uhrzeit','Treffpunkt'].map(label => <label key={label} style={{ display: 'block' }}><input type="checkbox" checked={changes.includes(label)} onChange={e => { setChanges(e.target.checked ? [...changes,label] : changes.filter(c => c !== label)); setPreview(null) }}/>{label}</label>)}</fieldset>}
-    {preview && <p role="status">{preview.alreadyQueued ? 'Dieser Rundversand wurde bereits vorgemerkt. Kein erneuter Versand.' : `${preview.count} Empfänger erhalten diese Nachricht. Bitte bestätigen Sie den Versand.`}</p>}
+    {isNew && preview && !preview.alreadyQueued && <>
+      <dl>
+        <dt>Frühere Teilnehmer</dt><dd>{preview.previous}</dd>
+        <dt>Davon bereits angemeldet</dt><dd>{preview.registered}</dd>
+        <dt>Ausgeschlossene doppelte Einträge</dt><dd>{preview.duplicates}</dd>
+        <dt>Tatsächliche E-Mail-Empfänger</dt><dd>{preview.count}</dd>
+      </dl>
+      {preview.count > 0 && <ul aria-label="Vorgesehene Empfänger" tabIndex={0} style={{ maxHeight: '25vh', overflowY: 'auto' }}>
+        {preview.names.map((name, index) => <li key={index}>{name}</li>)}
+      </ul>}
+    </>}
+    {preview && <p role="status">{preview.alreadyQueued ? 'Dieser Rundversand wurde bereits vorgemerkt. Kein erneuter Versand.' : !preview.count ? 'Keine passenden Empfänger vorhanden.' : `${preview.count} Empfänger erhalten diese Nachricht. Bitte bestätigen Sie den Versand.`}</p>}
     <p role="status">{message}</p>
     {!preview && <button className="primary" disabled={busy || (!isNew && !changes.length)} onClick={() => run('preview-campaign')}>Empfänger prüfen</button>}
     {preview && !preview.alreadyQueued && <button className="primary" disabled={busy || !preview.count} onClick={() => run('send-campaign')}>{busy ? 'Wird verarbeitet …' : `Versand an ${preview.count} Empfänger bestätigen`}</button>}

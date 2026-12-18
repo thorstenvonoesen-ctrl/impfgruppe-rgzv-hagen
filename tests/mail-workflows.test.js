@@ -1,6 +1,7 @@
+import { selectAudience } from '../server/reminder-audience.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { activeStatuses, berlinInstant, canEditRegistration, managementToken, verifyManagementToken, reminderDue, previousRecipients } from '../server/mail-rules.js'
+import { activeStatuses, berlinInstant, canEditRegistration, managementToken, verifyManagementToken, reminderDue } from '../server/mail-rules.js'
 import { buildParticipantMail } from '../server/participant-mail.js'
 import { buildTestMail, sendTestMail, testKinds } from '../server/mail-test.js'
 import { cleanManagementChanges } from '../server/manage-registration.js'
@@ -90,7 +91,26 @@ test('previous recipients require actual attendance at a real earlier date and a
   const dates = [{...a,id:'past',date:'2098-01-01'},{...a,id:'test',date:'2098-02-01',title:'Test 10:00'}]
   const old = {...p,checked_in:true,vaccination_date_id:'past'}
   const people=[old,{...old,email:' FIXTURE@EXAMPLE.INVALID '},{...old,email:'cancelled@example.invalid',registration_status:'cancelled'},{...old,email:'started@example.invalid',checked_in:false},{...old,email:'test@example.invalid',vaccination_date_id:'test'}]
-  assert.deepEqual(previousRecipients(people,dates,a).map(r => r.email),['fixture@example.invalid'])
+  assert.deepEqual(selectAudience(people,dates,[],a,Date.parse('2098-06-01')).people.map(r => r.email),['fixture@example.invalid'])
+})
+test('manual reminder matches changed addresses by full name and farm within one club', () => {
+  const dates = [
+    {...a,id:'old',date:'2020-01-01',archived:true},
+    {...a,id:'recent',date:'2021-01-01'},
+    {...a,id:'future',date:'2030-01-01'}
+  ]
+  const old = {...p,checked_in:true,firstname:'Ada',lastname:'Graf',tsk_number:'27605123',vaccination_date_id:'old'}
+  const recent = {...old,vaccination_date_id:'recent',email:' NEW@example.invalid '}
+  const current = {...old,vaccination_date_id:a.id,firstname:' ADA ',checked_in:false,email:'other@example.invalid',registration_status:'completed'}
+  const past = [old,recent,{...old,vaccination_date_id:'future',email:'future@example.invalid'}]
+  const select = registrations => selectAudience(past,dates,registrations,a,Date.parse('2026-01-01'))
+  assert.deepEqual(select([current]).summary,{previous:1,registered:1,duplicates:1,names:[]})
+  const result = select([{...current,club_id:'foreign'}, {...current,registration_status:'cancelled'}, {...current,firstname:'Ben'}])
+  assert.deepEqual(result.people.map(r=>r.email),['new@example.invalid'])
+  assert.deepEqual(result.summary.names,['Ada Graf'])
+  const shared = selectAudience([old,{...old,firstname:'Ben'}],dates,[],a)
+  assert.deepEqual(shared.people,[{email:old.email,firstname:'',lastname:''}])
+  assert.deepEqual(shared.summary.names,['Ada Graf / Ben Graf'])
 })
 test('new appointment mail points to public registration with target date, never management', async () => {
   const mail = await buildParticipantMail('new-appointment',p,a,{clubSlug:'rgzv-hagen'})

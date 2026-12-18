@@ -7339,7 +7339,7 @@ doc.text(`Impftermin: ${v.title} - ${v.date}`, 14, 40)
 
   {!isTestVaccinationDate(v) && <>
     <button className="small" onClick={() => { setSelectedDate(v); setCampaignKind('appointment-change'); setMailDialogOpen(true) }}>Teilnehmer über Änderung informieren</button>
-    <button className="small" onClick={() => { setSelectedDate(v); setCampaignKind('new-appointment'); setMailDialogOpen(true) }}>Frühere Teilnehmer informieren</button>
+    <button className="small" onClick={() => { setSelectedDate(v); setCampaignKind('new-appointment'); setMailDialogOpen(true) }}>Noch nicht angemeldete Teilnehmer erinnern</button>
   </>}
 
   <button
