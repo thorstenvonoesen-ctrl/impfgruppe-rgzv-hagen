@@ -19,6 +19,8 @@ Vor der SMTP-Übergabe prüft der Server auch bei Wiederholungen Termin, Verein,
 
 ## Einwilligung und Betreiberprüfung vor Freigabe
 
+**Sichtbarkeit in Schritt 04.** Im öffentlichen Formular `PublicSignup` blendete die Bedingung `hasSupabase` die Checkbox und ihren Hinweis aus, sobald die Supabase-URL oder der öffentliche Schlüssel fehlte. Das ließ sich lokal im Browser unter `/rgzv-hagen#signup` reproduzieren. Beide Elemente werden jetzt unabhängig von der Konfiguration direkt unter der Datenschutzzustimmung angezeigt. Die Prüfung der Datenbankverbindung beim Absenden bleibt bestehen. Nach Neuladen im Browser war die Checkbox sichtbar, leer, freiwillig und unabhängig von der Datenschutzzustimmung bedienbar.
+
 Version `2026-12-18-v1` der freiwilligen, anfänglich leeren Checkbox in `main.jsx` lautet
 
 > Ich möchte künftig per E-Mail über weitere Impftermine des Vereins informiert werden. Diese Einwilligung kann ich jederzeit mit Wirkung für die Zukunft widerrufen.

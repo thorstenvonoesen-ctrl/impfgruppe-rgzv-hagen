@@ -4975,11 +4975,11 @@ if (!showForm) {
   />
   Ich habe die Datenschutzerklärung gelesen und stimme der Verarbeitung meiner Daten zu.
 </label>
-          {hasSupabase && <label className="privacy-check">
+          <label className="privacy-check">
             <input type="checkbox" checked={futureConsent} onChange={e => setFutureConsent(e.target.checked)} />
             Ich möchte künftig per E-Mail über weitere Impftermine des Vereins informiert werden. Diese Einwilligung kann ich jederzeit mit Wirkung für die Zukunft widerrufen.
-          </label>}
-          {hasSupabase && <small>Freiwillig. Eine bestehende Einwilligung gilt weiter. Ein früherer Widerruf bleibt wirksam.</small>}
+          </label>
+          <small>Freiwillig. Eine bestehende Einwilligung gilt weiter. Ein früherer Widerruf bleibt wirksam.</small>
           <aside
             className="participation-fee-notice participation-fee-notice-compact"
             role="note"
