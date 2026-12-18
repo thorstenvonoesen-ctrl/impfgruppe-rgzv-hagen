@@ -18,10 +18,24 @@ export async function reminderAudience(db, target) {
   const dates = await allRows(() => scoped('vaccination_dates').lte('date', target.date).order('id'))
   const past = await allRows(() => scoped('participants').eq('checked_in', true).in('registration_status', activeStatuses).order('id'))
   const current = await allRows(() => scoped('participants').eq('vaccination_date_id', target.id).in('registration_status', activeStatuses).order('id'))
-  return selectAudience(past, dates, current, target)
+  const permissions = await allRows(() => db.from('future_appointment_consents')
+    .select('id,email_normalized').eq('club_id', target.club_id).eq('granted', true)
+    .eq('text_version', '2026-12-18-v1').order('id'))
+  return selectAudience(past, dates, current, target, new Map(permissions.map(c => [c.email_normalized,c.id])))
 }
 
-export function selectAudience(past, dates, current, target, now = Date.now()) {
+export async function confirmedRecipient(db, target, address) {
+  const { data, error } = await db.rpc('future_mail_contact', {
+    target_club: target.club_id, target_date: target.id, address
+  })
+  if (error) throw error
+  if (!data?.consent) return null
+  const current = data.rows.filter(p => p.vaccination_date_id === target.id)
+  const permissions = new Map([[address, data.consent]])
+  return selectAudience(data.rows, data.dates, current, target, permissions).people.find(p => p.email === address) ?? null
+}
+
+export function selectAudience(past, dates, current, target, permissions = new Map(), now = Date.now()) {
   const eligible = new Map()
   for (const date of dates) {
     if (date.club_id !== target.club_id || date.id === target.id || isTestAppointment(date)) continue
@@ -59,7 +73,7 @@ export function selectAudience(past, dates, current, target, now = Date.now()) {
   for (const p of current) if (active(p) && p.vaccination_date_id === target.id) add(p, true)
 
   const people = []
-  const summary = { previous: 0, registered: 0, duplicates: 0, names: [] }
+  const summary = { previous: 0, registered: 0, duplicates: 0, withoutConsent: 0, names: [] }
   for (const group of groups) {
     if (!group.rows.length) continue
     summary.previous++
@@ -70,11 +84,13 @@ export function selectAudience(past, dates, current, target, now = Date.now()) {
     if (!contacts.length) continue
     const p = contacts[0]
     const email = normalizeEmail(p.email)
+    const consentId = permissions.get(email)
+    if (!consentId) { summary.withoutConsent++; continue }
     const names = new Set(contacts.filter(c => normalizeEmail(c.email) === email)
       .map(c => clean(clean(c.firstname) + ' ' + clean(c.lastname)) || 'Ohne Namen'))
     const name = [...names].sort().join(' / ')
     summary.names.push(name)
-    people.push({ email, firstname: names.size === 1 ? clean(p.firstname) : '', lastname: names.size === 1 ? clean(p.lastname) : '' })
+    people.push({ email, consentId, firstname: names.size === 1 ? clean(p.firstname) : '', lastname: names.size === 1 ? clean(p.lastname) : '' })
   }
   summary.names.sort((a,b) => a.localeCompare(b,'de'))
   return { people: people.sort((a,b) => a.email.localeCompare(b.email)), summary }

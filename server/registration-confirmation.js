@@ -1,9 +1,10 @@
 import { drainMail } from './mail-delivery.js'
 import { mailFailure } from './mail-errors.js'
 
-export async function saveRegistrationWithConfirmation(db, participant, { transport, tariff, reference, scheduleMail } = {}) {
+export async function saveRegistrationWithConfirmation(db, participant, { transport, tariff, reference, scheduleMail, futureConsent = false } = {}) {
   // The RPC commits the registration plus durable intent even if the outbox fails.
-  const { data, error } = await db.rpc(tariff ? 'register_with_tariff_confirmation' : 'register_with_confirmation', { registration: { ...participant, ...tariff } })
+  const rpc = futureConsent ? 'register_with_future_consent' : tariff ? 'register_with_tariff_confirmation' : 'register_with_confirmation'
+  const { data, error } = await db.rpc(rpc, { registration: { ...participant, ...tariff } })
   if (error) throw error
   if (!data?.id) throw Object.assign(new Error('Registration RPC returned no participant.'), { code: 'REGISTRATION_RESULT' })
   let emailSent = false

@@ -3,6 +3,7 @@ import { PGlite } from '../tmp/vaccination-db-deps/node_modules/@electric-sql/pg
 import { readFile } from 'node:fs/promises'
 import assert from 'node:assert/strict'
 import { createMailHandler } from '../api/send-reminder-emails.js'
+import { createRegistrationHandler } from '../api/create-registration.js'
 import { smtpOptions } from '../server/mail-transport.js'
 const pg = new PGlite()
 const club = '11111111-1111-4111-8111-111111111111'
@@ -17,7 +18,7 @@ const db = {
     const values = Object.values(args).map(v => typeof v === 'object' ? JSON.stringify(v) : v)
     try {
       const result = await pg.query(`select to_jsonb(r) as item from ${identifier(name)}(${values.map((_,i)=>`$${i+1}`).join(',')}) r`,values)
-      return { data: name === 'create_mail_batch' ? result.rows[0].item : result.rows.map(r=>r.item), error:null }
+      return { data: ['create_mail_batch','future_mail_contact'].includes(name) ? result.rows[0].item : result.rows.map(r=>r.item), error:null }
     } catch(error) { return {data:null,error} }
   },
   from(table) {
@@ -99,8 +100,18 @@ try {
   assert.equal(result.code,500);assert.equal(result.body.code,'42P01')
   const repair=await migration('20261103_complete_mail_queue_repair')
   await pg.exec(repair);await pg.exec(repair)
+  const consentMigration=await migration('20261218_future_appointment_consent')
+  await pg.exec(consentMigration);await pg.exec(consentMigration)
+  assert.equal(await scalar('select count(*)::int from future_appointment_consents'),0)
+  await pg.query("insert into future_appointment_consents(club_id,email_normalized,text_version) values($1,'past@example.invalid','2026-12-18-v1')",[other])
+  const excluded=await request(body)
+  assert.equal(excluded.body.count,0)
+  assert.equal(excluded.body.withoutConsent,1)
+  await pg.query("insert into future_appointment_consents(club_id,email_normalized,text_version) values($1,'past@example.invalid','2026-12-18-v1')",[club])
   // Only service role can access the queue or call the mutating RPCs.
   await pg.exec('set role authenticated')
+  await assert.rejects(pg.query('select * from future_appointment_consents'),e=>e.code==='42501')
+  await assert.rejects(pg.query('select revoke_future_consent($1)',[club]),e=>e.code==='42501')
   await assert.rejects(pg.query('select * from mail_batches'),e=>e.code==='42501')
   await pg.exec('reset role')
   result=await request(body)
@@ -127,6 +138,13 @@ try {
   assert.equal(changed.body.count,0)
   assert.deepEqual(changed.body.names,[])
   assert.equal(sends.length,0)
+  await pg.exec('rollback')
+  await pg.exec('begin')
+  await pg.query("update participants set tsk_number='2760500123' where club_id=$1 and vaccination_date_id=$2",[club,past])
+  await pg.query("insert into participants(club_id,vaccination_date_id,firstname,lastname,email,tsk_number,registration_status) values($1,$2,'Fixture','Person','different@example.invalid','2760500123','completed')",[club,target])
+  const { confirmedRecipient }=await import('../server/reminder-audience.js')
+  assert.equal(await confirmedRecipient(db,{club_id:club,id:target},'past@example.invalid'),null)
+  assert.equal(await scalar("select future_mail_contact($1,$2,'past@example.invalid')",[other,target]),null)
   await pg.exec('rollback')
   result=await request(confirmed)
   assert.equal(result.code,200);assert.equal(result.body.queued,1);assert.equal(result.body.sent,1)
@@ -164,6 +182,19 @@ try {
   const { deliverMail }=await import('../server/mail-delivery.js')
   assert.equal((await deliverMail(failedRow.id,{db,transport})).skipped,true)
   assert.equal(await scalar('select status from mail_deliveries where id=$1',[failedRow.id]),'skipped')
+  const token=sends[0].html.match(/#impftermine-abbestellen=([^"]+)/)[1]
+  const publicApi=createRegistrationHandler({createDb:()=>db,transport})
+  const revoke=value=>request({action:'unsubscribe-future',token:value},'',publicApi)
+  assert.equal((await revoke(token+'x')).code,400)
+  assert.equal((await revoke(token)).code,200)
+  assert.equal((await revoke(token)).code,200)
+  assert.equal(await scalar('select granted from future_appointment_consents where club_id=$1',[other]),true)
+  assert.equal((await request(body)).body.withoutConsent,1)
+  // Replay a pending fixture without any current registration. Revocation alone must block it.
+  await pg.query("update mail_deliveries set status='pending',next_attempt_at=now() where appointment_id=$1",[target])
+  const pending=await scalar('select id from mail_deliveries where appointment_id=$1',[target])
+  assert.equal((await deliverMail(pending,{db,transport})).skipped,true)
+  assert.equal(await scalar('select status from mail_deliveries where id=$1',[pending]),'skipped')
   assert.equal(sends.length,1)
   console.log('PASS: API preview -> PostgreSQL queue -> simulated SMTP -> status; migration twice; recipient exclusions and club isolation; duplicate retry blocked; no existing participant/date changes; no real mail.')
 } finally {await pg.close()}

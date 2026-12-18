@@ -1,4 +1,5 @@
 import QRCode from 'qrcode'
+import { unsubscribeUrl } from './future-consent.js'
 import { makeCheckinUrl } from '../checkin-links.js'
 import { bringVaccineContainer } from '../appointment-preparation.js'
 import { emailSignatureHtml } from './_email-signature.js'
@@ -35,6 +36,8 @@ export async function buildParticipantMail(kind, p, a, { test = false, clubSlug,
     if (deadline) html += `<p><strong>Anmeldeschluss:</strong> ${e(/^\d{4}-\d{2}-\d{2}$/.test(deadline) ? formatDate(deadline) : new Date(deadline).toLocaleString('de-DE', { timeZone: 'Europe/Berlin' }))}</p>`
     const url = test ? 'https://example.invalid/test-anmeldung' : `${publicBaseUrl()}/${encodeURIComponent(clubSlug || '')}?vaccinationDateId=${encodeURIComponent(a.id)}#signup`
     html += `<p><a style="display:inline-block;padding:14px 20px;background:#123c2b;color:white;border-radius:6px" href="${e(url)}">Zum neuen Newcastle-Impftermin anmelden</a></p>`
+    const revoke = test ? 'https://example.invalid/test-abmeldung' : unsubscribeUrl(p.consentId)
+    html += `<p>Sie können Ihre Einwilligung jederzeit widerrufen. <a href="${e(revoke)}">Informationen über weitere Impftermine abbestellen</a></p>`
   } else {
     const counts = [['chicken_count', 'Hühner'], ['bantam_count', 'Zwerghühner'], ['turkey_count', 'Puten']]
     const animals = counts.some(([key]) => p[key] != null) ? counts.filter(([key]) => Number(p[key]) > 0).map(([key, label]) => `${label}: ${Number(p[key])}`).join('<br>') : `${e(p.animal_type)}: ${Number(p.animal_count || 0)}`

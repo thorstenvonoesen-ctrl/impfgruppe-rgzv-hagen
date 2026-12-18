@@ -45,6 +45,7 @@ export function MailCampaign({ appointment, kind, onClose }) {
       <dl>
         <dt>Frühere Teilnehmer</dt><dd>{preview.previous}</dd>
         <dt>Davon bereits angemeldet</dt><dd>{preview.registered}</dd>
+        <dt>Ohne Einwilligung oder mit Widerruf ausgeschlossen</dt><dd>{preview.withoutConsent}</dd>
         <dt>Ausgeschlossene doppelte Einträge</dt><dd>{preview.duplicates}</dd>
         <dt>Tatsächliche E-Mail-Empfänger</dt><dd>{preview.count}</dd>
       </dl>

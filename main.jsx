@@ -226,6 +226,28 @@ function isBindingRegistration(participant) {
   return bindingRegistrationStatuses.has(participant?.registration_status)
 }
 
+function UnsubscribeFuture({ token }) {
+  const [status, setStatus] = useState('')
+  async function revoke() {
+    setStatus('pending')
+    try {
+      const response = await fetch('/api/create-registration', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'unsubscribe-future', token })
+      })
+      const result = await response.json()
+      setStatus(response.ok && result.revoked ? 'done' : 'error')
+    } catch { setStatus('error') }
+  }
+  return <main className="page"><section className="card">
+    <h1>Informationen über weitere Impftermine abbestellen</h1>
+    <p>Bestehende Anmeldungen und Erinnerungen an bereits gebuchte Termine bleiben erhalten.</p>
+    {status === 'done' ? <p role="status">Ihre Einwilligung wurde widerrufen.</p> :
+      <button className="primary" disabled={status === 'pending'} onClick={revoke}>Jetzt abbestellen</button>}
+    {status === 'error' && <p role="alert">Abmeldung fehlgeschlagen. Bitte prüfen Sie den Link oder wenden Sie sich an den Verein.</p>}
+  </section></main>
+}
+
 function App() {
   const [page, setPage] = useState(location.hash || '#')
 const [showForm, setShowForm] = useState(false)
@@ -248,6 +270,7 @@ const [showForm, setShowForm] = useState(false)
       if (finalFrame) window.cancelAnimationFrame(finalFrame)
     }
   }, [page])
+  if (page.startsWith('#impftermine-abbestellen=')) return <UnsubscribeFuture key={page} token={page.slice('#impftermine-abbestellen='.length)} />
   if (page.startsWith('#manage=')) return <ParticipantManagement token={page.slice(8)} />
   if (page.startsWith('#checkin=')) return <Admin checkinToken={page.slice(9)} />
   if (location.pathname === '/admin-invite') return <AdminInvitePassword />
@@ -4206,6 +4229,8 @@ function PublicSignup() {
   const [loading, setLoading] = useState(false)
   const [message, setMessage] = useState('')
   const [privacyAccepted, setPrivacyAccepted] = useState(false)
+  const [futureConsent, setFutureConsent] = useState(false)
+  useEffect(() => { setFutureConsent(false) }, [form.email, club?.id])
   const [paymentMethod, setPaymentMethod] = useState('bar')
   const [showForm, setShowForm] = useState(true)
   const [countdown, setCountdown] = useState('')
@@ -4546,6 +4571,7 @@ useEffect(() => {
           body: JSON.stringify({
             ...formData,
             member_code,
+            future_consent: futureConsent,
             vaccination_date_id: form.vaccination_date_id,
             payment_method: paymentMethod
           })
@@ -4949,6 +4975,11 @@ if (!showForm) {
   />
   Ich habe die Datenschutzerklärung gelesen und stimme der Verarbeitung meiner Daten zu.
 </label>
+          {hasSupabase && <label className="privacy-check">
+            <input type="checkbox" checked={futureConsent} onChange={e => setFutureConsent(e.target.checked)} />
+            Ich möchte künftig per E-Mail über weitere Impftermine des Vereins informiert werden. Diese Einwilligung kann ich jederzeit mit Wirkung für die Zukunft widerrufen.
+          </label>}
+          {hasSupabase && <small>Freiwillig. Eine bestehende Einwilligung gilt weiter. Ein früherer Widerruf bleibt wirksam.</small>}
           <aside
             className="participation-fee-notice participation-fee-notice-compact"
             role="note"
@@ -5013,6 +5044,7 @@ if (!showForm) {
         setReuseLookup({ status: 'idle', email: '', token: '' })
         setReuseConfirmation('')
         setPrivacyAccepted(false)
+        setFutureConsent(false)
         setPaymentMethod('stripe')
         setMessage('')
       }}
@@ -7895,9 +7927,25 @@ function Datenschutz() {
 <h3>Zweck der Datenverarbeitung</h3>
 
 <p>
-  Die Daten aus dem Anmeldeformular werden ausschließlich zum Zweck der
-  Anmeldung zum ausgewählten Impftermin verwendet.
+  Die Daten aus dem Anmeldeformular werden zur Anmeldung zum ausgewählten
+  Impftermin und bei gesonderter Einwilligung auch wie nachfolgend beschrieben verwendet.
 </p>
+
+{/* Betreiberprüfung vor Freigabe: Zweck, Einwilligungsnachweis, Aufbewahrung und Widerruf */}
+<h3>Freiwillige Informationen über weitere Impftermine</h3>
+<p>Mit Ihrer freiwilligen Einwilligung nach Art. 6 Abs. 1 lit. a DSGVO kann der jeweilige
+Verein Sie nach einer Teilnahme per E-Mail zu weiteren Impfterminen einladen.
+Die Anmeldung ist auch ohne diese Einwilligung möglich. Zur Auswahl gleichen wir
+frühere Teilnahmen und aktuelle Anmeldungen anhand der E-Mail-Adresse und gegebenenfalls
+des vollständigen Namens und der TSK-Betriebsnummer ab.</p>
+<p>Wir speichern je Verein Ihre normalisierte E-Mail-Adresse, den Einwilligungsstatus,
+den Zeitpunkt der Einwilligung und die Fassung des Einwilligungstextes.
+Die Einwilligung gilt bis zum Widerruf. Sie können sie jederzeit über den Abmeldelink
+in jeder Einladung oder beim Verein mit Wirkung für die Zukunft widerrufen.
+Die Rechtmäßigkeit der bisherigen Verarbeitung bleibt unberührt.</p>
+<p>Nach dem Widerruf speichern wir auch dessen Zeitpunkt und bewahren die Angaben
+nur so lange auf, wie dies zum Nachweis der Einwilligung und zur Verhinderung
+weiterer Einladungen erforderlich ist. Nachrichten zu bereits gebuchten Terminen bleiben davon unberührt.</p>
 
 <h3>Rechtsgrundlage</h3>
 
