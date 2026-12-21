@@ -1,9 +1,34 @@
-export async function fetchAppointmentParticipants(db, { clubId, appointmentId, signal }) {
+const bindingRegistrationStatuses = new Set(['completed', 'bar_registered'])
+
+export function isBindingRegistration(participant) {
+  return bindingRegistrationStatuses.has(participant?.registration_status)
+}
+
+export function dashboardStats(rows, clubId, appointmentId) {
+  const members = { count: 0, cents: 0 }
+  const guests = { count: 0, cents: 0 }
+  const seen = new Set()
+  let animals = 0
+  for (const row of rows) {
+    if (!clubId || !appointmentId || row.club_id !== clubId ||
+        String(row.vaccination_date_id) !== String(appointmentId) ||
+        !isBindingRegistration(row) || seen.has(row.id)) continue
+    seen.add(row.id)
+    animals += Number(row.animal_count || 0)
+    // Registration and tariff corrections persist the quoted fee even before payment.
+    const group = row.is_member ? members : guests
+    group.count++
+    group.cents += Math.round(Number(row.payment_amount || 0) * 100)
+  }
+  return { total: seen.size, animals, members, guests, revenue: (members.cents + guests.cents) / 100 }
+}
+
+export async function fetchAppointmentParticipants(db, { clubId, appointmentId, signal, columns = '*' }) {
   const participants = []
   let cursor
 
   while (!signal?.aborted) {
-    let query = db.from('participants').select('*')
+    let query = db.from('participants').select(columns)
       .eq('club_id', clubId)
       .eq('vaccination_date_id', appointmentId)
       .order('id')

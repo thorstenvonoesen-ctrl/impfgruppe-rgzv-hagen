@@ -6,7 +6,7 @@ import {previewCheckin, requestCheckin, saveCheckin} from './checkin-session.js'
 import ClubMemberManagement from './ClubMemberManagement.jsx'
 import MembershipTariff, { tariffContext } from './MembershipTariff.jsx'
 import { deleteParticipantRegistration } from './participant-delete.js'
-import { fetchAppointmentParticipants } from './appointment-participants.js'
+import { dashboardStats, fetchAppointmentParticipants, isBindingRegistration } from './appointment-participants.js'
 import { bringVaccineContainer } from './appointment-preparation.js'
 import { MailCampaign, MailTestPanel } from './MailAdmin.jsx'
 import SignedVaccinationCertificate from './SignedVaccinationCertificate.jsx'
@@ -213,7 +213,6 @@ function checkedInParticipantsForVaccinationDate(participants, vaccinationDate) 
   )
 }
 
-const bindingRegistrationStatuses = new Set(['completed', 'bar_registered'])
 const registrationStatusLabels = {
   pending_payment: 'Onlinezahlung noch nicht abgeschlossen',
   completed: 'Verbindlich angemeldet',
@@ -221,9 +220,6 @@ const registrationStatusLabels = {
   cancelled: 'Zahlung abgebrochen',
   expired: 'Zahlungsversuch abgelaufen',
   payment_failed: 'Zahlung fehlgeschlagen'
-}
-function isBindingRegistration(participant) {
-  return bindingRegistrationStatuses.has(participant?.registration_status)
 }
 
 function UnsubscribeFuture({ token }) {
@@ -680,7 +676,21 @@ function AppointmentCountdown({ appointments, club, isAdmin }) {
   )
 }
 
-function InteractiveStatCard({ className, icon, label, value, loading, currency = false, appointmentDates = [], club = null, isAppointment = false, isAdmin = false, tone = '', animationIndex = 0 }) {
+const forecastCurrency = new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR' })
+
+function RevenueBreakdown({ members, guests }) {
+  return <dl className="revenue-breakdown">
+    {[[ 'Mitglieder', members ], [ 'Nichtmitglieder', guests ]].map(([label, group]) =>
+      <div key={label}>
+        <dt>{label}</dt>
+        <dd>{group.count} angemeldet</dd>
+        <dd>{forecastCurrency.format(group.cents / 100)}</dd>
+      </div>
+    )}
+  </dl>
+}
+
+function InteractiveStatCard({ className, icon, label, value, loading, children, currency = false, appointmentDates = [], club = null, isAppointment = false, isAdmin = false, tone = '', animationIndex = 0 }) {
   const updateTilt = event => {
     if (!window.matchMedia('(hover: hover) and (pointer: fine)').matches) return
     const bounds = event.currentTarget.getBoundingClientRect()
@@ -699,8 +709,9 @@ function InteractiveStatCard({ className, icon, label, value, loading, currency 
       <div className="dashboard-stat-icon">{icon}</div>
       <div className="dashboard-stat-content">
         <span>{label}</span>
-        {loading ? <i className="dashboard-stat-skeleton" aria-label="Daten werden geladen" /> : isAppointment ? <AppointmentCountdown appointments={appointmentDates} club={club} isAdmin={isAdmin} /> : <strong><AnimatedMetric value={Number(value || 0)} currency={currency} /></strong>}
+        {loading ? <i className="dashboard-stat-skeleton" aria-label="Daten werden geladen" /> : isAppointment ? <AppointmentCountdown appointments={appointmentDates} club={club} isAdmin={isAdmin} /> : <strong>{currency ? forecastCurrency.format(value) : <AnimatedMetric value={Number(value || 0)} />}</strong>}
       </div>
+      {!loading && children}
     </div>
   )
 }
@@ -6592,9 +6603,32 @@ setIsVaccinationDay(
   const bindingParticipants = activeParticipants.filter(isBindingRegistration)
   const dashboardToday = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Berlin' }).format(new Date())
   const activeDashboardAppointment = activeVaccinationDates.find(appointment => appointment.date >= dashboardToday) || null
-  const activeDashboardParticipants = activeDashboardAppointment
-    ? bindingParticipants.filter(participant => String(participant.vaccination_date_id) === String(activeDashboardAppointment.id))
-    : []
+  const dashboardDateId = activeDashboardAppointment?.id
+  const [dashboardSnapshot, setDashboardSnapshot] = useState(null)
+  useEffect(() => {
+    if (!hasSupabase || activeAdminSection !== 'overview' || !adminClubId || !dashboardDateId) return
+    const controller = new AbortController()
+    const { signal } = controller
+    let timer
+    async function refresh() {
+      try {
+        const rows = await fetchAppointmentParticipants(supabase, {
+          clubId: adminClubId, appointmentId: dashboardDateId, signal,
+          columns: 'id,club_id,vaccination_date_id,registration_status,is_member,payment_amount,animal_count,created_at'
+        })
+        if (!signal.aborted) setDashboardSnapshot({ clubId: adminClubId, dateId: dashboardDateId, rows })
+      } catch (error) {
+        if (!signal.aborted) console.error('Übersicht konnte nicht aktualisiert werden.', error)
+      } finally {
+        if (!signal.aborted) timer = window.setTimeout(refresh, 30000)
+      }
+    }
+    refresh()
+    return () => {
+      controller.abort()
+      window.clearTimeout(timer)
+    }
+  }, [activeAdminSection, adminClubId, dashboardDateId, participants])
   const participantDate = activeVaccinationDates.find(date => String(date.id) === participantDateId)
   const rosterKey = participantManagementActive && participantDate
     ? JSON.stringify([adminClubId, participantDateId, rosterRevision])
@@ -6627,13 +6661,10 @@ setIsVaccinationDay(
 
   return matchesSearch && matchesStatus
     })
-  const stats = useMemo(() => ({
-    total: activeDashboardParticipants.length,
-    animals: activeDashboardParticipants.reduce((sum, participant) => sum + Number(participant.animal_count || 0), 0),
-    revenue: activeDashboardParticipants
-      .filter(participant => participant.payment_status === 'bezahlt')
-      .reduce((sum, participant) => sum + Number(participant.payment_amount || 0), 0)
-  }), [participants, vaccinationDates])
+  const dashboardRows = dashboardSnapshot?.clubId === adminClubId && dashboardSnapshot?.dateId === dashboardDateId
+    ? dashboardSnapshot?.rows ?? participants : participants
+  const stats = useMemo(() => dashboardStats(dashboardRows, adminClubId, dashboardDateId),
+    [dashboardRows, adminClubId, dashboardDateId])
   const dateStats = activeVaccinationDates.map(v => ({
   ...v,
   count: bindingParticipants.filter(p => p.vaccination_date_id === v.id).length
@@ -7221,7 +7252,9 @@ doc.text(`Impftermin: ${v.title} - ${v.date}`, 14, 40)
         <div className="stats admin-dashboard-stats admin-overview-metrics">
           <InteractiveStatCard className="stat" icon={<Users/>} label="Teilnehmer" value={stats.total} loading={loading} tone="stat-participants" animationIndex={0} />
           <InteractiveStatCard className="stat" icon={<ShieldCheck/>} label="Tiere" value={stats.animals} loading={loading} tone="stat-animals" animationIndex={1} />
-          <InteractiveStatCard className="stat" icon={<Euro/>} label="Einnahmen" value={stats.revenue} loading={loading} currency tone="stat-revenue" animationIndex={2} />
+          <InteractiveStatCard className="stat" icon={<Euro/>} label="Voraussichtliche Einnahmen" value={stats.revenue} loading={loading} currency tone="stat-revenue" animationIndex={2}>
+            <RevenueBreakdown members={stats.members} guests={stats.guests} />
+          </InteractiveStatCard>
         </div>
 
         <div className="admin-overview-operations">

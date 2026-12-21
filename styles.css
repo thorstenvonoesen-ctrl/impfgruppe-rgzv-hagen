@@ -8520,3 +8520,45 @@ footer a { color: var(--aurora-blue) !important; }
   .admin .admin-compact-layout .admin-participant-management-card td::before { position: static; display: block; width: auto; margin-bottom: 4px; font-size: 11px; }
   .admin-workspace-nav-bottom a, .admin-workspace-nav-bottom button { width: auto; padding: 8px; font-size: 11px; min-height: 44px; }
 }
+
+.admin .admin-overview .admin-overview-metrics .stat.dashboard-stat-card.stat-revenue {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-content: center;
+  text-align: left;
+}
+.admin-overview-metrics .stat-revenue .dashboard-stat-content > span {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.revenue-breakdown {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  width: 100%;
+  margin: 0;
+  padding-top: 10px;
+  border-top: 1px solid #d7cebf;
+  color: #17203f;
+  font-size: 13px;
+  line-height: 1.5;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.revenue-breakdown div + div { border-left: 1px solid #d7cebf; padding-left: 10px; }
+.revenue-breakdown dt { font-weight: 700; }
+.revenue-breakdown dd { margin: 0; color: #555b66; font-size: 12px; }
+.revenue-breakdown dd:last-child { color: #176454; font-size: 16px; font-weight: 800; }
+@media (min-width: 681px) {
+  .admin .admin-overview .admin-overview-metrics {
+    grid-template-columns: 1fr 1fr minmax(315px, 1.6fr);
+  }
+}
+@media (min-width: 681px) and (max-width: 1100px) {
+  .admin .admin-overview .admin-overview-metrics { grid-template-columns: repeat(2, minmax(0,1fr)); }
+  .admin .admin-overview .admin-overview-metrics .stat.dashboard-stat-card.stat-revenue {
+    grid-column: 1 / -1;
+    border-left: 0 !important;
+    border-top: 1px solid #d7cebf !important;
+  }
+}
