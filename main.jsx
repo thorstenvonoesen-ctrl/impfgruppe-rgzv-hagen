@@ -45,6 +45,7 @@ function getCurrentSlug() {
   return APP.slug
 }
 import './styles.css'
+import SeasonalGreeting from './SeasonalGreeting.jsx'
 import logo from './public/Logoklein.jpg'
 import pdfWatermarkLogo from './public/LogoTransparent.png'
 import { APP } from './config'
@@ -1432,6 +1433,7 @@ export function ClubSelect({ heroVisual, preview = false }) {
 
       <main className="landing-main">
         <TskRegistrationNotice />
+        <SeasonalGreeting />
         <section className="landing-hero">
           <div className="landing-hero-copy">
             <span className="landing-eyebrow"><ShieldCheck size={15}/> Newcastle-Sammelimpfung</span>
