@@ -27,14 +27,17 @@ test('late activation preview is explicit, scoped and cancelable',async()=>{
   const previous=globalThis.window
   try {
     globalThis.window={confirm:text=>{
-      assert.match(text,/16 Anmeldungen · 16 Benachrichtigungen/)
+      assert.match(text,/16 Anmeldungen · 0 zusätzliche E-Mails/)
+      assert.match(text,/ohne zusätzliche E-Mails/)
       assert.match(text,/10:15–10:30 Uhr · 1 Person/)
       assert.match(text,/Ende 10:30/)
       return false
     }}
     assert.equal(await confirmPickup(db,'c',active),null)
     globalThis.window.confirm=()=>true
-    assert.deepEqual((await confirmPickup(db,'c',active)).pickup.confirmed,ids)
+    assert.deepEqual((await confirmPickup(db,'c',active)).pickup.confirmed,{ids,notify:false})
+    globalThis.window.confirm=text=>{assert.match(text,/16 zusätzliche E-Mails/);return true}
+    assert.deepEqual((await confirmPickup(db,'c',{...active,notifyExisting:true})).pickup.confirmed,{ids,notify:true})
     await assert.rejects(confirmPickup(db,'c',{...active,date:'2027-01-10'}))
     await assert.rejects(confirmPickup(db,'c',{...active,pickup:{...defaultPickup,cutoff:615}}))
   } finally {globalThis.window=previous}

@@ -48,6 +48,14 @@ export async function confirmPickup(db, clubId, date) {
   const end = startMinute(cfg,last)+cfg.duration
   if (cfg.cutoff!=null && end>cfg.cutoff) throw new Error('Die Anmeldungen passen nicht bis zur spätesten Abholzeit.')
   const lines=Array.from({length:last+1},(_,i)=>pickupWindow(cfg,i)+' · '+Math.min(cfg.capacity,ids.length-i*cfg.capacity)+' Personen')
-  if (!window.confirm([ids.length+' Anmeldungen · '+ids.length+' Benachrichtigungen',...lines,'Voraussichtliches Ende '+clock(end)+' Uhr','Jetzt verbindlich zuteilen und Benachrichtigungen einreihen?'].join('\n'))) return null
-  return {...date,pickup:{...cfg,confirmed:ids}}
+  const notify = date.notifyExisting === true
+  const question = notify
+    ? 'Jetzt verbindlich zuteilen und zusätzliche E-Mails einreihen?'
+    : 'Jetzt verbindlich zuteilen, ohne zusätzliche E-Mails zu versenden?'
+  if (!window.confirm([
+    ids.length+' Anmeldungen · '+(notify ? ids.length : 0)+' zusätzliche E-Mails',
+    ...lines,'Voraussichtliches Ende '+clock(end)+' Uhr',question
+  ].join('\n'))) return null
+  // An old database accepts only a bare array and would always queue mail.
+  return {...date,pickup:{...cfg,confirmed:{ids,notify}}}
 }

@@ -16,11 +16,17 @@ export function PickupSettings({value,onChange,date}) {
   </label>
   return <section className="vaccination-address-fields pickup-settings">
     <label><input type="checkbox" checked={!!cfg} disabled={date==='2027-01-10'}
-      onChange={event=>change(event.target.checked?defaultPickup:null)}/> Automatische Zeitfenstervergabe</label>
+      onChange={event=>onChange({...value,pickup:event.target.checked?defaultPickup:null,notifyExisting:false})}/> Automatische Zeitfenstervergabe</label>
     {cfg && <>
       <div className="two">{field('start','Beginn der Impfstoffausgabe',true)}{field('capacity','Teilnehmer pro Zeitfenster')}</div>
       <div className="two">{field('duration','Dauer in Minuten')}{field('buffer','Puffer in Minuten')}</div>
       {field('cutoff','Späteste Abholzeit (optional)',true)}
+      {value.id && !value.originalPickup && <>
+        <label><input type="checkbox" checked={value.notifyExisting===true}
+          onChange={event=>onChange({...value,notifyExisting:event.target.checked})}/>
+          Bestehende Teilnehmer zusätzlich per E-Mail benachrichtigen</label>
+        <small>Die regulären Erinnerungen enthalten das zugeteilte Zeitfenster auch ohne zusätzliche E-Mail.</small>
+      </>}
       <small>Der Puffer entzerrt die Anreise. Bei bestehenden Anmeldungen folgt vor der ersten Zuteilung eine Vorschau. Danach sind die Einstellungen bei belegten Zeitfenstern gesperrt.</small>
     </>}
   </section>

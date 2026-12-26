@@ -19,7 +19,14 @@ try {
  await page.locator('summary').click()
  await page.locator('details input[type=number]').fill('2')
  await page.getByText('10:15–10:30 Uhr',{exact:true}).last().waitFor()
- await page.locator('.pickup-settings input[type=checkbox]').uncheck()
+ const notify=page.getByRole('checkbox',{name:/Bestehende Teilnehmer/})
+ const enabled=page.getByRole('checkbox',{name:/Automatische Zeitfenstervergabe/})
+ assert.equal(await notify.isChecked(),false)
+ await notify.check()
+ assert.equal(await notify.isChecked(),true)
+ await enabled.uncheck()
  assert.equal(await page.locator('.pickup-settings input[type=time]').count(),0)
+ await enabled.check()
+ assert.equal(await notify.isChecked(),false)
  }
 }finally{await b.close()}

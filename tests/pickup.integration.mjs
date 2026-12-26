@@ -38,6 +38,20 @@ try {
  const old=await date('2027-01-10'), original=await add(old,'old')
  const legacy=await scalar('select to_jsonb(p) from participants p where id=$1',[original.id])
  await pg.query(await read('supabase/migrations/20261226_pickup_windows.sql'))
+ const quiet=await date('2035-02-25')
+ for(let i=0;i<4;i++) await add(quiet,'quiet'+i)
+ const ids=await scalar('select pickup_roster($1,$2)',[c,quiet])
+ const plan={...cfg,confirmed:{ids,notify:false}}
+ const jobs=()=>scalar('select jsonb_agg(to_jsonb(m) order by id) from mail_deliveries m where appointment_id=$1',[quiet])
+ const before=await jobs()
+ const activate=pickup=>pg.query('update vaccination_dates set pickup=$1 where id=$2',[pickup,quiet])
+ await assert.rejects(activate(plan),/pickup_stale/)
+ await pg.query(await read('supabase/migrations/20261227_pickup_notification_opt_in.sql'))
+ await assert.rejects(activate({...cfg,confirmed:ids}),/pickup_stale/)
+ await activate(plan)
+ assert.equal(await scalar('select count(*)::int from participants where vaccination_date_id=$1 and pickup_slot=0',[quiet]),4)
+ assert.equal(await scalar('select count(*)::int from pickup_changes where appointment_id=$1 and not notified',[quiet]),4)
+ assert.deepEqual(await jobs(),before)
  const policies=await read('supabase/migrations/20260724_secure_qr_checkin_foundation.sql')
  await pg.query(policies.slice(policies.indexOf('create or replace function public.can_manage_club(')))
  const foreign=await scalar("insert into vaccination_dates(club_id,title,date) values($1,'Foreign','2035-02-11') returning id",[other])
@@ -108,7 +122,7 @@ try {
  assert.equal((await drainMail({db,transport,participantId:first.id,kind:'changed'})).sent,1)
  assert.match(sent.at(-1).html,/18:15–18:30/)
  sent.length=0
- assert.equal(await scalar('select count(*)::int from pickup_changes'),1)
+ assert.equal(await scalar('select count(*)::int from pickup_changes where appointment_id=$1',[d]),1)
  assert.equal(await scalar('select checkin_token from participants where id=$1',[first.id]),first.checkin_token)
  const replacement=await add(d,'replacement')
  assert.equal(replacement.pickup_slot,0)
@@ -118,10 +132,11 @@ try {
  assert.equal((await add(d,'again')).pickup_slot,33)
  const second=await date('2035-03-05')
  const a=await add(second,'a')
- await assert.rejects(setup(second,{...cfg,confirmed:[first.id]}),/pickup_stale/)
+ await assert.rejects(setup(second,{...cfg,confirmed:{ids:[first.id],notify:true}}),/pickup_stale/)
  await assert.rejects(setup(second,cfg),/pickup_stale/)
- const limited={...cfg,capacity:1,buffer:5,cutoff:635,confirmed:[a.id]}
+ const limited={...cfg,capacity:1,buffer:5,cutoff:635,confirmed:{ids:[a.id],notify:true}}
  await setup(second,limited)
+ assert.equal(await scalar("select count(*)::int from mail_deliveries where appointment_id=$1 and kind='changed'",[second]),1)
 
  const handler=createRegistrationHandler({createDb:()=>db,transport})
  const register=async (email,appointment=second,consent=true)=>{
