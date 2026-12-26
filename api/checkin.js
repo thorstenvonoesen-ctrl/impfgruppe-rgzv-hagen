@@ -243,12 +243,7 @@ return async function handler(req, res) {
         return res.status(400).json({ error: 'Die Teilnehmerdaten konnten nicht geladen werden.' })
       }
       const authorization = await getAuthorizedAppointment(supabase, memberships, vaccinationDateId)
-      if (authorization.error) {
-        const error = authorization.status === 403
-          ? 'Keine Berechtigung für diesen Check-in.'
-          : 'Der Teilnehmer gehört nicht zu diesem Impftermin.'
-        return res.status(authorization.status).json({ error })
-      }
+      if (authorization.error) return res.status(authorization.status).json({ error: authorization.error })
       const { appointment } = authorization
       const { data: participant, error: participantError } = await supabase
         .from('participants')
@@ -260,11 +255,15 @@ return async function handler(req, res) {
         return res.status(500).json({ error: 'Die Teilnehmerdaten konnten nicht geladen werden.' })
       }
       if (!participant) return res.status(404).json({ error: 'Der Teilnehmer wurde nicht gefunden.' })
-      if (
-        String(participant.club_id) !== String(appointment.club_id) ||
-        String(participant.vaccination_date_id) !== String(appointment.id)
-      ) {
-        return res.status(403).json({ error: 'Der Teilnehmer gehört nicht zu diesem Impftermin.' })
+      if (participant.club_id !== appointment.club_id) {
+        return res.status(403).json({ error: 'Keine Berechtigung für diesen Check-in.' })
+      }
+      if (participant.vaccination_date_id !== appointment.id) {
+        return res.status(403).json({
+          code: 'QR_APPOINTMENT_MISMATCH',
+          error: 'Der Teilnehmer gehört nicht zu diesem Impftermin.',
+          appointmentId: participant.vaccination_date_id
+        })
       }
       return res.status(200).json({
         participant: formatQrParticipant(participant, appointment)
