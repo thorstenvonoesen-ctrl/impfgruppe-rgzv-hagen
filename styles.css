@@ -1746,6 +1746,12 @@ body { background: #163a2f; }
 .vaccination-address-fields { display: grid; gap: 12px; margin: 16px 0; }
 .vaccination-address-fields label,.vaccination-edit-modal > label { display: grid; gap: 7px; color: rgba(237,245,241,.88); font-size: 13px; font-weight: 750; }
 .vaccination-address-fields .two { gap: 12px; }
+.pickup-settings label:has(input[type=checkbox]) { display:flex; align-items:center; }
+.pickup-settings input[type=checkbox] { width:auto; }
+.pickup-summary { margin-block: 16px; }
+.pickup-groups { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,215px),1fr)); gap:16px; margin-top:16px; max-height:26rem; overflow:auto; }
+.pickup-groups > div { display:grid; gap:6px; }
+.pickup-groups progress { width:100%; height:10px; accent-color:#079c9f; }
 .vaccination-date-feedback { width: fit-content; max-width: 100%; margin: 12px 0 0; padding: 8px 11px; border: 1px solid transparent; border-radius: 8px; font-size: 13px; font-weight: 750; line-height: 1.4; }
 .vaccination-date-feedback.success { color: #075f46; background: #e7f7f0; border-color: #b9e4d3; }
 .vaccination-date-feedback.error { color: #8e2435; background: #fff0f2; border-color: #efbdc5; }

@@ -1,3 +1,4 @@
+tmp/slot-tools/
 node_modules/
 dist/
 .npm-cache/

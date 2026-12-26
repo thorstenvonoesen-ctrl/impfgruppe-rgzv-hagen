@@ -1,3 +1,4 @@
+import { pickupWindow } from '../pickup.js'
 import { createHmac, timingSafeEqual, randomUUID } from 'node:crypto'
 import { unsubscribe } from '../server/future-consent.js'
 import { waitUntil } from '@vercel/functions'
@@ -294,12 +295,13 @@ return async function handler(req, res) {
       payment_amount: tariff.amount,
       payment_method: paymentMethod === 'bar' ? 'bar' : null,
       registration_status: paymentMethod === 'bar' ? 'bar_registered' : 'pending_payment'
-    }, { transport, reference, scheduleMail, futureConsent: input.future_consent === true, tariff: { member_code: String(memberCode||''), verified_email: tariff.verifiedEmail, tariff_review_required:tariff.reviewRequired===true } })
+    }, { transport, reference, scheduleMail, pickupSchema: 'pickup' in appointment, futureConsent: input.future_consent === true, tariff: { member_code: String(memberCode||''), verified_email: tariff.verifiedEmail, tariff_review_required:tariff.reviewRequired===true } })
     console.info('REGISTRATION_SAVED',{reference,participantId:data.id,emailStatus:data.emailStatus,
       quotedTariffSource:tariff.source,paymentAmount:Number(data.payment_amount),tariffReviewRequired:data.tariff_review_required===true})
 
     return res.status(201).json({
       participantId: data.id,
+      ...(data.pickup ? {pickupWindow:pickupWindow(data.pickup,data.pickup_slot)} : {}),
       paymentAmount: Number(data.payment_amount),
       emailSent: data.emailSent,
       emailStatus: data.emailStatus,
@@ -308,6 +310,7 @@ return async function handler(req, res) {
     })
   } catch (error) {
     if (error.publicMessage) return res.status(400).json({error:error.publicMessage})
+    if(error.message==='pickup_full') return res.status(409).json({error:'Bis zur spätesten Abholzeit ist kein Zeitfenster mehr frei.'})
     const failure=registrationFailure(error,stage)
     console.error('REGISTRATION_FAILED',{reference,...failure.diagnostic})
     return res.status(failure.status).json({error:`${failure.text} Referenz: ${reference}`,reference})

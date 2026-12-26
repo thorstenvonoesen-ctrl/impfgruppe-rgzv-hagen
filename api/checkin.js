@@ -1,3 +1,4 @@
+import {loadPickupSettings,pickupWindow} from '../pickup.js'
 import { createAdminSupabase, getBearerToken } from '../server/_supabase-admin.js'
 import { ensurePaymentReceipt } from '../server/payment/payment-receipt.js'
 import { parseCheckinToken } from '../checkin-links.js'
@@ -34,6 +35,7 @@ function formatSearchResult(participant, appointments, selectedVaccinationDateId
   const appointment = appointments.get(String(participant.vaccination_date_id))
   return {
     id: participant.id,
+    ...(appointment?.pickup ? {pickupWindow:pickupWindow(appointment.pickup,participant.pickup_slot)} : {}),
     firstname: participant.firstname,
     lastname: participant.lastname,
     city: participant.city || '',
@@ -55,6 +57,7 @@ function formatSearchResult(participant, appointments, selectedVaccinationDateId
 function formatQrParticipant(participant, appointment) {
   return {
     id: participant.id,
+    ...(appointment?.pickup ? {pickupWindow:pickupWindow(appointment.pickup,participant.pickup_slot)} : {}),
     firstname: participant.firstname,
     lastname: participant.lastname,
     payment_status: participant.payment_status,
@@ -95,7 +98,7 @@ function canManagePayments(memberships, clubId) {
 async function getAuthorizedAppointment(supabase, memberships, vaccinationDateId) {
   const { data: appointment, error } = await supabase
     .from('vaccination_dates')
-    .select('id, club_id, title, date, archived')
+    .select('*')
     .eq('id', vaccinationDateId)
     .single()
   if (error || !appointment) return { error: 'Impftermin nicht gefunden.', status: 404 }
@@ -105,10 +108,15 @@ async function getAuthorizedAppointment(supabase, memberships, vaccinationDateId
   if (appointment.archived) {
     return { error: 'Dieser Impftermin wurde archiviert. Der Check-in ist nicht mehr verfügbar.', status: 409 }
   }
+  await loadPickupSettings(supabase,[appointment])
   return { appointment }
 }
 
-async function searchParticipants(supabase, clubId, selectedVaccinationDateId, rawQuery) {
+function participantFields(appointment, fields) {
+  return appointment.pickup ? fields + ',pickup_slot' : fields
+}
+
+async function searchParticipants(supabase, clubId, selectedVaccinationDateId, rawQuery, appointment) {
   const query = cleanSearchTerm(rawQuery)
   if (query.length < 2) return []
 
@@ -118,7 +126,7 @@ async function searchParticipants(supabase, clubId, selectedVaccinationDateId, r
     const filters = SEARCH_FIELDS.map(field => `${field}.ilike.${pattern}`).join(',')
     return supabase
       .from('participants')
-      .select('id, firstname, lastname, city, email, phone, tsk_number, animal_count, payment_status, payment_method, payment_date, checked_in, checked_in_at, vaccination_date_id')
+      .select(participantFields(appointment, 'id, firstname, lastname, city, email, phone, tsk_number, animal_count, payment_status, payment_method, payment_date, checked_in, checked_in_at, vaccination_date_id'))
       .eq('club_id', clubId)
       .eq('vaccination_date_id', selectedVaccinationDateId)
       .in('registration_status', ['completed', 'bar_registered'])
@@ -149,11 +157,11 @@ async function searchParticipants(supabase, clubId, selectedVaccinationDateId, r
   if (appointmentIds.length) {
     const { data, error } = await supabase
       .from('vaccination_dates')
-      .select('id, title, date')
+      .select('*')
       .eq('club_id', clubId)
       .in('id', appointmentIds)
     if (error) throw error
-    appointments = new Map((data || []).map(appointment => [String(appointment.id), appointment]))
+    appointments = new Map((data || []).map(row => [String(row.id), {...row,pickup:appointment.pickup}]))
   }
 
   return matches
@@ -197,7 +205,7 @@ return async function handler(req, res) {
       if (authorization.error) return res.status(authorization.status).json({ error: authorization.error })
       const { appointment } = authorization
       const { data, error } = await supabase.from('participants')
-        .select('id, firstname, lastname, vaccination_date_id, payment_status, payment_method, payment_amount, payment_date, checked_in, checked_in_at')
+        .select(participantFields(appointment, 'id, firstname, lastname, vaccination_date_id, payment_status, payment_method, payment_amount, payment_date, checked_in, checked_in_at'))
         .eq('id', participantId).eq('club_id', appointment.club_id).eq('vaccination_date_id', appointment.id)
         .in('registration_status', ['completed', 'bar_registered']).maybeSingle()
       if (error) throw error
@@ -216,6 +224,12 @@ return async function handler(req, res) {
       const authorization=await getAuthorizedAppointment(supabase,memberships,participant.vaccination_date_id)
       if(authorization.error)return res.status(authorization.status).json({error:authorization.error})
       if(authorization.appointment.club_id!==participant.club_id)return res.status(403).json({error:'QR-Code und Impftermin sind nicht demselben Verein zugeordnet.'})
+      if (authorization.appointment.pickup) {
+        const slot = await supabase.from('participants').select('pickup_slot').eq('id',participant.id)
+          .eq('club_id',participant.club_id).eq('vaccination_date_id',participant.vaccination_date_id).single()
+        if (slot.error) throw slot.error
+        participant.pickup_slot = slot.data.pickup_slot
+      }
       return res.status(200).json({
         participant: formatQrParticipant(participant, authorization.appointment),
         canRecordPayment: canManagePayments(memberships, participant.club_id)
@@ -238,7 +252,7 @@ return async function handler(req, res) {
       const { appointment } = authorization
       const { data: participant, error: participantError } = await supabase
         .from('participants')
-        .select('id, firstname, lastname, club_id, vaccination_date_id, payment_status, payment_method, payment_amount, checked_in, checked_in_at')
+        .select(participantFields(appointment, 'id, firstname, lastname, club_id, vaccination_date_id, payment_status, payment_method, payment_amount, checked_in, checked_in_at'))
         .eq('checkin_token', token)
         .in('registration_status', ['completed', 'bar_registered'])
         .maybeSingle()
@@ -268,7 +282,8 @@ return async function handler(req, res) {
         supabase,
         authorization.appointment.club_id,
         vaccinationDateId,
-        query
+        query,
+        authorization.appointment
       )
       return res.status(200).json({ participants })
     }
@@ -282,7 +297,7 @@ return async function handler(req, res) {
       if (authorization.error) return res.status(authorization.status).json({ error: authorization.error })
       const { data: participant, error: participantError } = await supabase
         .from('participants')
-        .select('id, firstname, lastname, club_id, vaccination_date_id, checked_in, checked_in_at, payment_status, payment_method, payment_amount, email')
+        .select(participantFields(authorization.appointment, 'id, firstname, lastname, club_id, vaccination_date_id, checked_in, checked_in_at, payment_status, payment_method, payment_amount, email'))
         .eq('id', participantId)
         .in('registration_status', ['completed', 'bar_registered'])
         .single()
@@ -373,7 +388,7 @@ return async function handler(req, res) {
 
     const { data: participant, error: participantError } = await supabase
       .from('participants')
-      .select('id, club_id, vaccination_date_id, checked_in, checked_in_at, payment_status, payment_method, payment_amount')
+      .select(participantFields(appointment, 'id, club_id, vaccination_date_id, checked_in, checked_in_at, payment_status, payment_method, payment_amount'))
       .eq('checkin_token', token)
       .in('registration_status', ['completed', 'bar_registered'])
       .single()
@@ -417,7 +432,7 @@ return async function handler(req, res) {
     }
     return res.status(200).json({
       success: true,
-      participant: formatQrParticipant(updated, appointment),
+      participant: formatQrParticipant({...participant,...updated}, appointment),
       receipt,
       warning: receipt?.warning
     })

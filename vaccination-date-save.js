@@ -14,11 +14,16 @@ export function vaccinationDatePayload(value) {
   payload.registration_closes_at = deadline ? new Date(deadline).toISOString() : null
   payload.registration_closed = value.registration_closed === true
   payload.address_public = value.address_public === true
+  if (value.pickup || value.originalPickup) payload.pickup = value.pickup || null
   return payload
 }
 
 // Never expose raw database messages: they can contain row values and SQL details.
 export function vaccinationDateError(error) {
+  if (error?.message === 'pickup_sending') return 'Der E-Mail-Versand läuft bereits. Bitte danach erneut versuchen.'
+  if (error?.message === 'pickup_locked') return 'Zeitfenster oder Datum sind bei bestehenden Buchungen geschützt.'
+  if (error?.message === 'pickup_stale') return 'Die Anmeldungen haben sich geändert. Bitte Vorschau neu laden.'
+  if (error?.message?.startsWith('pickup_')) return 'Bitte Zeitfenster und verfügbare Plätze prüfen.'
   const code = error?.code
   if (code === 'PGRST204' || code === '42703') return 'Die Datenbank ist nicht auf dem aktuellen Stand. Bitte die Migrationen für die Impfterminfelder anwenden und den API-Schemacache aktualisieren.'
   if (code === '42501') return 'Keine Berechtigung zum Speichern für diesen Verein. Bitte die aktive Administratorzuordnung prüfen.'

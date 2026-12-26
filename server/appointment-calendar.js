@@ -1,3 +1,4 @@
+import {loadPickupSettings,clock,pickupTitle,startMinute} from '../pickup.js'
 import { appointmentAddress, appointmentTime, berlinInstant, verifyManagementToken } from './mail-rules.js'
 
 const escape = value => String(value || '').replace(/\\/g, '\\\\').replace(/\r\n|\r|\n/g, '\\n').replace(/;/g, '\\;').replace(/,/g, '\\,')
@@ -41,7 +42,18 @@ export async function serveRegistrationCalendar(req, res, db) {
   if (!['completed','bar_registered'].includes(participant.data.registration_status)) return res.status(409).json({error:'Für diese Anmeldung besteht kein aktiver Termin.'})
   const appointment = await db.from('vaccination_dates').select('*').eq('id',participant.data.vaccination_date_id).eq('club_id',participant.data.club_id).maybeSingle()
   if (appointment.error) throw appointment.error
-  const calendar = buildAppointmentCalendar(appointment.data)
+  let event = appointment.data
+  if (event?.pickup) {
+    await loadPickupSettings(db,[event])
+    const row = await db.from('participants').select('pickup_slot').eq('id',id).eq('club_id',event.club_id).eq('vaccination_date_id',event.id).maybeSingle()
+    if (row.error) throw row.error
+    if (row.data?.pickup_slot == null) return res.status(409).json({error:'Kein aktuelles Abholzeitfenster.'})
+    const start = startMinute(event.pickup,row.data.pickup_slot)
+    const day = new Date(event.date+'T12:00Z')
+    day.setUTCDate(day.getUTCDate()+Math.floor(start/1440))
+    event = {...event,title:pickupTitle(event),date:day.toISOString().slice(0,10),time:clock(start%1440)}
+  }
+  const calendar = buildAppointmentCalendar(event)
   if (!calendar) return res.status(409).json({error:'Die Termindaten für den Kalendereintrag sind noch nicht vollständig.'})
   res.setHeader('Content-Type','text/calendar; charset=utf-8')
   res.setHeader('Content-Disposition','attachment; filename="impftermin.ics"')

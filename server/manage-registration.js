@@ -1,3 +1,4 @@
+import {loadPickupSettings,pickupWindow,pickupTitle} from '../pickup.js'
 import { createAdminSupabase } from './_supabase-admin.js'
 import { canEditRegistration, normalizeEmail, validEmail, verifyManagementToken } from './mail-rules.js'
 import { drainMail } from './mail-delivery.js'
@@ -29,6 +30,7 @@ export async function manageRegistration(req, res, { db = createAdminSupabase(),
   const { data: a, error: dateError } = await db.from('vaccination_dates').select('*').eq('id', p.vaccination_date_id).single()
   if (dateError) throw dateError
   if (!a) return res.status(404).json({ error: 'Diese Anmeldung ist nicht mehr vorhanden.' })
+  await loadPickupSettings(db,[a])
   let saved = p
   let emailSent
   if (req.body.operation === 'confirm-member-tariff') {
@@ -53,6 +55,6 @@ export async function manageRegistration(req, res, { db = createAdminSupabase(),
     try { emailSent = (await drainMail({ participantId: id, limit: 3, db, transport })).sent > 0 } catch { emailSent = false }
   }
   const visible = [...contactFields, 'animal_type','animal_count','chicken_count','bantam_count','turkey_count','vaccine','payment_status','payment_amount','registration_status','mail_revision','tariff_source','is_member','tariff_review_required']
-  return res.status(200).json({ participant: Object.fromEntries(visible.map(key => [key,saved[key]])), appointment: { id:a.id, title: a.title, date: a.date, time: a.time, venue_name: a.venue_name, street: a.street, house_number: a.house_number, postal_code: a.postal_code, city: a.city }, editable: canEditRegistration(a, saved), emailSent })
+  return res.status(200).json({ participant: Object.fromEntries(visible.map(key => [key,saved[key]])), appointment: { id:a.id, title: pickupTitle(a), date: a.date, time: a.pickup ? pickupWindow(a.pickup,saved.pickup_slot) : a.time, venue_name: a.venue_name, street: a.street, house_number: a.house_number, postal_code: a.postal_code, city: a.city }, editable: canEditRegistration(a, saved), emailSent })
 }
 export default manageRegistration

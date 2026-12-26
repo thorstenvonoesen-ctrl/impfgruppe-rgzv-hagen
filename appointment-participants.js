@@ -4,6 +4,16 @@ export function isBindingRegistration(participant) {
   return bindingRegistrationStatuses.has(participant?.registration_status)
 }
 
+export function checkedInParticipantsForVaccinationDate(participants, vaccinationDate) {
+  if (!vaccinationDate?.id) return []
+  return participants.filter(participant =>
+    isBindingRegistration(participant) &&
+    participant.checked_in === true &&
+    String(participant.vaccination_date_id) === String(vaccinationDate.id) &&
+    (!vaccinationDate.club_id || String(participant.club_id) === String(vaccinationDate.club_id))
+  )
+}
+
 export function dashboardStats(rows, clubId, appointmentId) {
   const members = { count: 0, cents: 0 }
   const guests = { count: 0, cents: 0 }

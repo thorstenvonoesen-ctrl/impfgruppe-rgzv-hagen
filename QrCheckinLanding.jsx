@@ -49,6 +49,7 @@ export default function QrCheckinLanding({token,onLogout,logoutError}) {
     <h1>Teilnehmer-Check-in</h1><p role="status">{message}</p>
     {participant&&<>
       <h2>{participant.firstname} {participant.lastname}</h2>
+      {participant.pickupWindow && <strong>Abholung · {participant.pickupWindow}</strong>}
       <p>{participant.vaccination_title} · {participant.vaccination_date?.split('-').reverse().join('.')}</p>
       <p>{participant.checked_in?'Bereits eingecheckt':'Noch nicht eingecheckt'}{participant.checked_in_at?` · ${new Date(participant.checked_in_at).toLocaleString('de-DE')}`:''}</p>
       <p>{participant.payment_status==='bezahlt'?'Bezahlt':`Zahlung offen: ${Number(participant.payment_amount).toLocaleString('de-DE',{style:'currency',currency:'EUR'})}`}</p>

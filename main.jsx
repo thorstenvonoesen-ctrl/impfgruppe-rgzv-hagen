@@ -1,3 +1,5 @@
+import { PickupMove, PickupNotice, PickupSettings, PickupSummary } from './Pickup.jsx'
+import { loadPickupSettings, confirmPickup, pickupTitle, pickupWindow } from './pickup.js'
 import { saveVaccinationDate, vaccinationDateError } from './vaccination-date-save.js'
 import ParticipantManagement from './ParticipantManagement.jsx'
 import QrCheckinLanding from './QrCheckinLanding.jsx'
@@ -6,7 +8,7 @@ import {previewCheckin, requestCheckin, saveCheckin} from './checkin-session.js'
 import ClubMemberManagement from './ClubMemberManagement.jsx'
 import MembershipTariff, { tariffContext } from './MembershipTariff.jsx'
 import { deleteParticipantRegistration } from './participant-delete.js'
-import { dashboardStats, fetchAppointmentParticipants, isBindingRegistration } from './appointment-participants.js'
+import { checkedInParticipantsForVaccinationDate, dashboardStats, fetchAppointmentParticipants, isBindingRegistration } from './appointment-participants.js'
 import { bringVaccineContainer } from './appointment-preparation.js'
 import { MailCampaign, MailTestPanel } from './MailAdmin.jsx'
 import SignedVaccinationCertificate from './SignedVaccinationCertificate.jsx'
@@ -202,16 +204,6 @@ function compareParticipantNames(left, right) {
   return participantNameCollator.compare(left.lastname?.trim() || '', right.lastname?.trim() || '') ||
     participantNameCollator.compare(left.firstname?.trim() || '', right.firstname?.trim() || '') ||
     String(left.id ?? '').localeCompare(String(right.id ?? ''))
-}
-
-function checkedInParticipantsForVaccinationDate(participants, vaccinationDate) {
-  if (!vaccinationDate?.id) return []
-  return participants.filter(participant =>
-    isBindingRegistration(participant) &&
-    participant.checked_in === true &&
-    String(participant.vaccination_date_id) === String(vaccinationDate.id) &&
-    (!vaccinationDate.club_id || String(participant.club_id) === String(vaccinationDate.club_id))
-  )
 }
 
 const registrationStatusLabels = {
@@ -4235,6 +4227,7 @@ window.location.href = `/${slug}`
   )
 }
 function PublicSignup() {
+  const [personalWindow,setPersonalWindow]=useState('')
   const [tariffQuote, setTariffQuote] = useState(null)
   const [form, setForm] = useState(emptyForm())
   const [vaccinationDates, setVaccinationDates] = useState([])
@@ -4592,6 +4585,7 @@ useEffect(() => {
         const result = await response.json()
         if (!response.ok) throw new Error(result.error || 'Anmeldung konnte nicht gespeichert werden.')
         participantId = result.participantId
+        setPersonalWindow(result.pickupWindow || '')
         paymentAmount = Number(result.paymentAmount ?? 10)
         registrationEmailSent = Boolean(result.emailSent)
         setRegistrationNotice(result.notice||'')
@@ -4891,8 +4885,9 @@ if (!showForm) {
             <label htmlFor="signup-appointment">Impftermin</label>
             <select id="signup-appointment" name="vaccination_date_id" value={form.vaccination_date_id} onChange={update} required>
               <option value="">Bitte Impftermin wählen</option>
-              {vaccinationDates.map(v => <option key={v.id} value={v.id}>{v.title} - {new Date(v.date).toLocaleDateString('de-DE')}</option>)}
+              {vaccinationDates.map(v => <option key={v.id} value={v.id}>{pickupTitle(v)} - {new Date(v.date).toLocaleDateString('de-DE')}</option>)}
             </select>
+            {selectedVaccinationDate?.pickup && <PickupNotice/>}
           </section>
           <section className="signup-step">
             <div className="signup-step-heading"><span>02</span><div><h3>Ihre Daten</h3><p>Persönliche Angaben, Anschrift und Halterdaten</p></div></div>
@@ -5027,7 +5022,7 @@ if (!showForm) {
         <div className="signup-summary-label"><FileText size={17}/> Ihre Auswahl</div>
         <h2>Anmeldung im Überblick</h2>
         <dl>
-          <div><dt>Impftermin</dt><dd>{selectedVaccinationDate ? `${selectedVaccinationDate.title} · ${new Date(selectedVaccinationDate.date).toLocaleDateString('de-DE')}` : 'Noch nicht ausgewählt'}</dd></div>
+          <div><dt>Impftermin</dt><dd>{selectedVaccinationDate ? `${pickupTitle(selectedVaccinationDate)} · ${new Date(selectedVaccinationDate.date).toLocaleDateString('de-DE')}` : 'Noch nicht ausgewählt'}</dd></div>
           <div><dt>Tierbestand</dt><dd>{animalTotal > 0 ? `${animalTotal} Tiere` : 'Noch keine Anzahl'}</dd></div>
           <div><dt>Impfstoff</dt><dd>Newcastle-Impfung</dd></div>
           <div><dt>Zahlungsart</dt><dd>Barzahlung vor Ort</dd></div>
@@ -5039,7 +5034,7 @@ if (!showForm) {
     <Footer showDeveloper />
   </div>
   {showPaymentSuccess && (
-    <SignupSuccessOverlay
+    <SignupSuccessOverlay personalWindow={personalWindow}
       emailSent={confirmationEmailSent}
       notice={registrationNotice}
       showMembershipInvitation={showMembershipInvitation}
@@ -5131,7 +5126,7 @@ function MembershipInvitationCard() {
   )
 }
 
-function SignupSuccessOverlay({ emailSent, notice, showMembershipInvitation, onHome, onAnother }) {
+function SignupSuccessOverlay({ personalWindow, emailSent, notice, showMembershipInvitation, onHome, onAnother }) {
   const homeButtonRef = useRef(null)
   const onHomeRef = useRef(onHome)
   const leaveTimerRef = useRef(null)
@@ -5156,7 +5151,7 @@ function SignupSuccessOverlay({ emailSent, notice, showMembershipInvitation, onH
   }
 
   useEffect(() => {
-    const timer = showMembershipInvitation
+    const timer = personalWindow || showMembershipInvitation
       ? null
       : window.setTimeout(() => leave(onHomeRef.current), 8000)
     homeButtonRef.current?.focus()
@@ -5165,7 +5160,7 @@ function SignupSuccessOverlay({ emailSent, notice, showMembershipInvitation, onH
       if (timer) window.clearTimeout(timer)
       window.clearTimeout(leaveTimerRef.current)
     }
-  }, [showMembershipInvitation])
+  }, [personalWindow, showMembershipInvitation])
 
   return (
     <div className={`signup-success-overlay${isLeaving ? ' is-leaving' : ''}`} role="dialog" aria-modal="true" aria-labelledby="signup-success-title">
@@ -5186,6 +5181,7 @@ function SignupSuccessOverlay({ emailSent, notice, showMembershipInvitation, onH
         </div>
         <h2 id="signup-success-title">Anmeldung erfolgreich!</h2>
         <p>Vielen Dank für Ihre Anmeldung.<br />Ihre Daten wurden erfolgreich gespeichert.</p>
+        {personalWindow && <PickupNotice windowLabel={personalWindow}/>}
         <p className="signup-success-email">{emailSent ? 'Die Bestätigungs-E-Mail wurde an den Mailserver übergeben. Bitte prüfen Sie auch Ihren Spamordner.' : 'Ihre Anmeldung ist gespeichert. Der Versand der Bestätigungs-E-Mail konnte noch nicht bestätigt werden. Bitte wenden Sie sich an den Verein, falls sie ausbleibt.'}</p>
         {notice && <p role="status">{notice}</p>}
         {showMembershipInvitation && <MembershipInvitationCard />}
@@ -5243,6 +5239,7 @@ function CheckinPanel({ participants, vaccinationDates, onChanged, adminRole }) 
 
   const filterParticipants = selectedParticipants.map(item => ({
     ...item,
+    pickupWindow: pickupWindow(selectedVaccinationDate?.pickup,item.pickup_slot),
     email_masked: maskParticipantEmail(item.email),
     phone_suffix: participantPhoneSuffix(item.phone),
     vaccination_date: selectedVaccinationDate?.date || '',
@@ -5612,6 +5609,7 @@ function CheckinPanel({ participants, vaccinationDates, onChanged, adminRole }) 
         {displayedResults.map(item => <article key={item.id} className={`checkin-person checkin-result${item.other_appointment ? ' other-date' : ''}`}>
           <div className="checkin-result-main">
             <strong>{item.firstname} {item.lastname}</strong>
+            {item.pickupWindow && <p>Abholung · {item.pickupWindow}</p>}
             {item.other_appointment && <span className="checkin-other-date">Anderer Impftermin: {formatDate(item.vaccination_date)}</span>}
             <div className="checkin-result-details">
               <span>Impftermin: {formatDate(item.vaccination_date)}</span>
@@ -5640,6 +5638,7 @@ function CheckinPanel({ participants, vaccinationDates, onChanged, adminRole }) 
       </div>
     </>}
     {scannerActive && <div className="checkin-scanner-wrap"><div id="checkin-scanner" /><button className="ghost" type="button" onClick={closeScanner}>Scanner schließen</button></div>}
+    {candidate?.pickupWindow && <strong>Abholung · {candidate.pickupWindow}</strong>}
     {candidate && candidate.payment_status !== 'bezahlt' && !candidate.checked_in && (
       <div className="checkin-payment-warning" role="dialog" aria-modal="true" aria-labelledby="checkin-payment-warning-title">
         <div>
@@ -6398,7 +6397,13 @@ const clubId = adminClubId
 if (datesError) {
   setDateFeedback(`Impftermine konnten nicht geladen werden. ${vaccinationDateError(datesError)}`)
 } else {
-  setVaccinationDates(dates || [])
+  try {
+    await loadPickupSettings(supabase,dates || [])
+    setVaccinationDates(dates || [])
+  } catch {
+    setVaccinationDates([])
+    setDateFeedback('Zeitfenster konnten nicht geladen werden. Bitte erneut laden.')
+  }
 }
       await loadSmartAssistant()
       const nextDate = dates?.find(date => date.archived !== true)?.date
@@ -6414,9 +6419,8 @@ setIsVaccinationDay(
   async function addVaccinationDate() {
     setDateFeedback('')
     try {
-      await saveVaccinationDate(supabase, adminClubId, {
-        title: newDateTitle, date: newDate, note: newDateNote, ...newDateAddress
-      })
+      const draft = {title:newDateTitle,date:newDate,note:newDateNote,...newDateAddress}
+      await saveVaccinationDate(supabase, adminClubId, await confirmPickup(supabase,adminClubId,draft))
       setNewDate('')
       setNewDateTitle('')
       setNewDateNote('')
@@ -6430,7 +6434,9 @@ setIsVaccinationDay(
   async function updateVaccinationDate() {
     setDateFeedback('')
     try {
-      await saveVaccinationDate(supabase, adminClubId, editingVaccinationDate)
+      const draft = await confirmPickup(supabase,adminClubId,editingVaccinationDate)
+      if (!draft) return
+      await saveVaccinationDate(supabase, adminClubId, draft)
       setEditingVaccinationDate(null)
       setDateFeedback('Impftermin wurde aktualisiert.')
       await load()
@@ -6653,6 +6659,8 @@ setIsVaccinationDay(
   }, [rosterKey, adminClubId, participantDateId])
   const currentRoster = rosterKey && appointmentRoster?.key === rosterKey ? appointmentRoster : null
   const appointmentParticipants = currentRoster?.rows || []
+  const [pickupFilter,setPickupFilter]=useState('')
+  useEffect(()=>setPickupFilter(''),[participantDateId])
   const filtered = appointmentParticipants.filter(p => {
   const matchesSearch = `${p.firstname} ${p.lastname} ${p.city} ${p.email} ${p.tsk_number || ''}`.toLowerCase().includes(q.toLowerCase())
   const matchesStatus =
@@ -6661,7 +6669,7 @@ setIsVaccinationDay(
     (statusFilter === 'open' && isBindingRegistration(p) && p.payment_status !== 'bezahlt') ||
     p.registration_status === statusFilter
 
-  return matchesSearch && matchesStatus
+  return matchesSearch && matchesStatus && (!participantDate?.pickup || !pickupFilter || String(p.pickup_slot)===pickupFilter)
     })
   const dashboardRows = dashboardSnapshot?.clubId === adminClubId && dashboardSnapshot?.dateId === dashboardDateId
     ? dashboardSnapshot?.rows ?? participants : participants
@@ -7196,6 +7204,7 @@ doc.text(`Impftermin: ${v.title} - ${v.date}`, 14, 40)
         <label>Titel (inklusive Uhrzeit, falls vorhanden)<input value={editingVaccinationDate.title || ''} onChange={event => setEditingVaccinationDate({ ...editingVaccinationDate, title: event.target.value })} /></label>
         <label>Datum<input type="date" value={editingVaccinationDate.date || ''} onChange={event => setEditingVaccinationDate({ ...editingVaccinationDate, date: event.target.value })} /></label>
         <label>Hinweis oder Beschreibung<input value={editingVaccinationDate.note || ''} onChange={event => setEditingVaccinationDate({ ...editingVaccinationDate, note: event.target.value })} /></label>
+        <PickupSettings value={editingVaccinationDate} date={editingVaccinationDate.date} onChange={setEditingVaccinationDate}/>
         <VaccinationAddressFields value={editingVaccinationDate} onChange={address => setEditingVaccinationDate({ ...editingVaccinationDate, ...address })} />
         {dateFeedback && <p className={`vaccination-date-feedback ${/konnte nicht|keine berechtigung|noch nicht eingerichtet/i.test(dateFeedback) ? 'error' : 'success'}`}>{dateFeedback}</p>}
         <div className="vaccination-modal-actions">
@@ -7328,6 +7337,7 @@ doc.text(`Impftermin: ${v.title} - ${v.date}`, 14, 40)
     onChange={e => setNewDateNote(e.target.value)}
   />
 
+  <PickupSettings value={newDateAddress} date={newDate} onChange={setNewDateAddress}/>
   <VaccinationAddressFields value={newDateAddress} onChange={setNewDateAddress} />
   </div>
   <button className="primary" onClick={addVaccinationDate}>
@@ -7382,7 +7392,7 @@ doc.text(`Impftermin: ${v.title} - ${v.date}`, 14, 40)
     className="small"
     onClick={() => {
       setDateFeedback('')
-      setEditingVaccinationDate({ ...emptyVaccinationAddress(), ...v })
+      setEditingVaccinationDate({ ...emptyVaccinationAddress(), ...v, originalPickup:v.pickup })
     }}
   >
     Bearbeiten
@@ -7532,6 +7542,7 @@ doc.text(`Impftermin: ${v.title} - ${v.date}`, 14, 40)
     </>}
   </div>
 
+  {participantDate?.pickup && currentRoster?.rows && <PickupSummary date={participantDate} rows={appointmentParticipants} filter={pickupFilter} onFilter={setPickupFilter}/>}
   {loading ? (
     <p>Lade...</p>
   ) : !participantDate ? (
@@ -7566,7 +7577,12 @@ doc.text(`Impftermin: ${v.title} - ${v.date}`, 14, 40)
           
 
             <tr key={p.id}>
-              <td data-label="Name"><strong>{p.firstname} {p.lastname}</strong><div className="participant-row-actions">
+              <td data-label="Name"><strong>{p.firstname} {p.lastname}</strong>
+                {participantDate.pickup && p.pickup_slot!=null && <>
+                  <p>{pickupWindow(participantDate.pickup,p.pickup_slot)}</p>
+                  {canManageMembers && <PickupMove date={participantDate} person={p} db={supabase} onSaved={()=>{setPickupFilter('');setRosterRevision(n=>n+1)}}/>}
+                </>}
+                <div className="participant-row-actions">
                 <button className="small" onClick={()=>markPaid(p.id,p.payment_status!=='bezahlt')}>{p.payment_status==='bezahlt'?'Offen':'Bezahlt'}</button>
                 <button className="small" onClick={()=>setEditingParticipant(p)}>Bearbeiten</button>
                 {canManageMembers && <button className="small" onClick={() => recoverConfirmation(p)}>Bestätigung nachholen</button>}

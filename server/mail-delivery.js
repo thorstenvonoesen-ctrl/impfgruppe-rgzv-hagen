@@ -1,3 +1,4 @@
+import { loadPickupSettings } from '../pickup.js'
 import { confirmedRecipient } from './reminder-audience.js'
 import { createAdminSupabase } from './_supabase-admin.js'
 import { clubMailTransporter, mailFrom } from './mail-transport.js'
@@ -43,12 +44,17 @@ export async function deliverMail(id, { db = createAdminSupabase(), transport = 
         return { sent: false, skipped: true }
       }
       // Never send an old personal snapshot to an address replaced by the owner.
-      if (current.data.email.trim().toLowerCase() !== job.recipient) {
+      if (current.data.email.trim().toLowerCase() !== job.recipient ||
+          (date.data.pickup && (current.data.club_id !== job.club_id || date.data.club_id !== job.club_id ||
+            current.data.vaccination_date_id !== job.appointment_id || current.data.pickup_slot == null)) ||
+          (job.payload.options?.pickupChange && p.pickup_slot !== current.data.pickup_slot)) {
         const result = await db.from('mail_deliveries').update({ status: 'skipped' }).eq('id', id)
         if (result.error) throw result.error
         return { sent: false, skipped: true }
       }
-      if (job.kind !== 'changed') p = current.data
+      await loadPickupSettings(db,[date.data])
+      if (job.kind !== 'changed' || job.payload.options?.pickupChange) p = current.data
+      else if (date.data.pickup) p = {...p,pickup_slot:current.data.pickup_slot}
       a = date.data
       if (job.kind.startsWith('reminder-') && !reminderDue(a, job.kind)) {
         const result = await db.from('mail_deliveries').update({ status: 'skipped' }).eq('id', id)
