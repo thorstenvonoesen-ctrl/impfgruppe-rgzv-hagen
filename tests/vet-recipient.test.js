@@ -31,11 +31,11 @@ test('Praxisadresse nach Verein, Adminrechten und Versandzeitpunkt', async t => 
       case 'club_vet_recipients': {
         if (options.method === 'POST') {
           const row = JSON.parse(options.body)
-          addresses.set(row.club_id, row.email)
+          addresses.set(row.club_id, { email: row.email, cc: row.cc })
           return new Response(null, { status: 201 })
         }
-        const email = addresses.get(query.get('club_id').slice(3))
-        return Response.json(email ? [{ email }] : [])
+        const row = addresses.get(query.get('club_id').slice(3))
+        return Response.json(row ? [row] : [])
       }
       case 'vaccination_dates': return Response.json({ id: 1, date: datum, club_id: 'a' })
       case 'participants': return Response.json([{ id: 2 }])
@@ -43,14 +43,14 @@ test('Praxisadresse nach Verein, Adminrechten und Versandzeitpunkt', async t => 
     }
   })
   const headers = { authorization: 'Bearer test' }
-  async function request(clubId, email, status = 200, auth = headers) {
+  async function request(clubId, email, status = 200, auth = headers, cc) {
     const res = {
       code: 200, setHeader() {}, status(code) { this.code = code; return this },
       json(body) { this.body = body }
     }
-    await settings({ method: email === undefined ? 'GET' : 'PUT', headers: auth, query: { clubId }, body: { email } }, res)
+    await settings({ method: email === undefined ? 'GET' : 'PUT', headers: auth, query: { clubId }, body: { email, cc } }, res)
     assert.equal(res.code, status)
-    return res.body.email
+    return res.body
   }
   const next = 'neu@example.invalid'
   await request('a', undefined, 401, {})
@@ -61,17 +61,28 @@ test('Praxisadresse nach Verein, Adminrechten und Versandzeitpunkt', async t => 
   await request('a', next, 403)
   role = 'clubadmin'
   for (const invalid of ['', 'x@', 'a@b.c,x@y.de', 'x..y@test.de', 'x@-test.de']) await request('a', invalid, 400)
-  assert.equal(await request('a'), env.VET_RECIPIENT_EMAIL)
+  assert.deepEqual(await request('a'), { email: env.VET_RECIPIENT_EMAIL, cc: [] })
   await request('a', 'erste@example.invalid')
   await request('a', next)
-  assert.equal(await request('a'), next)
+  assert.deepEqual(await request('a'), { email: next, cc: [] })
+  const cc = ['eins@example.invalid', 'zwei@example.invalid']
+  await request('a', next, 200, headers, cc)
+  for (const invalid of [[next], [...cc, cc[0].toUpperCase()], ['falsch'], null]) {
+    await request('a', next, 400, headers, invalid)
+  }
+  assert.deepEqual(await request('a'), { email: next, cc })
   role = 'superadmin'
-  assert.equal(await request('b'), env.VET_RECIPIENT_EMAIL)
+  assert.deepEqual(await request('b'), { email: env.VET_RECIPIENT_EMAIL, cc: [] })
   await request('b', 'andere@example.invalid')
   assert.equal(sent.length, 0)
   const body = { datum, vaccinationDateId: 1, participantIds: [2], pdfData: 'YWJj', clubId: 'b' }
   const res = { status(code) { this.code = code; return this }, json() {} }
   await send({ method: 'POST', headers, body }, res)
   assert.equal(res.code, 200)
-  assert.deepEqual(sent, [buildVetCertificateMail('29.12.2026', 'YWJj', next)])
+  const mail = buildVetCertificateMail('29.12.2026', 'YWJj', next)
+  assert.deepEqual(sent, [{ ...mail, cc }])
+  await request('a', next, 200, headers, [])
+  assert.deepEqual(await request('a'), { email: next, cc: [] })
+  await send({ method: 'POST', headers, body }, res)
+  assert.deepEqual(sent, [{ ...mail, cc }, mail])
 })

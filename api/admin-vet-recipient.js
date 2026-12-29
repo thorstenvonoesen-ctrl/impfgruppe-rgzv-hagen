@@ -25,13 +25,20 @@ export default async function handler(req, res) {
     if (!data.some(m => m.role === 'superadmin' || (m.role === 'clubadmin' && m.club_id === clubId))) {
       return res.status(403).json({ error: 'Keine Berechtigung für diesen Verein.' })
     }
-    if (req.method === 'GET') return res.json({ email: await vetRecipient(db, clubId) })
+    if (req.method === 'GET') return res.json(await vetRecipient(db, clubId))
 
     const email = typeof req.body?.email === 'string' ? req.body.email.trim() : ''
     if (!validEmail(email)) return res.status(400).json({ error: 'Bitte eine gültige E-Mail-Adresse eingeben.' })
-    const { error: saveError } = await db.from('club_vet_recipients').upsert({ club_id: clubId, email })
+    const { cc = [] } = req.body
+    if (!Array.isArray(cc) || !cc.every(address => typeof address === 'string' && validEmail(address))) {
+      return res.status(400).json({ error: 'Bitte alle CC-Adressen auf gültiges E-Mail-Format prüfen.' })
+    }
+    if (new Set([email, ...cc].map(address => address.toLowerCase())).size !== cc.length + 1) {
+      return res.status(400).json({ error: 'Bitte jede E-Mail-Adresse nur einmal angeben.' })
+    }
+    const { error: saveError } = await db.from('club_vet_recipients').upsert({ club_id: clubId, email, cc })
     if (saveError) throw saveError
-    return res.json({ email })
+    return res.json({ email, cc })
   } catch {
     return res.status(500).json({ error: 'Die Praxisadresse konnte nicht geladen oder gespeichert werden.' })
   }

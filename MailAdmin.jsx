@@ -1,27 +1,31 @@
 import React, { useCallback, useEffect, useState } from 'react'
 import { supabase } from './supabase.js'
 
-async function requestVetRecipient(clubId, email) {
+async function requestVetRecipient(clubId, email, cc) {
   const { data: { session } } = await supabase.auth.getSession()
   const response = await fetch('/api/admin-vet-recipient?clubId=' + encodeURIComponent(clubId), {
     method: email === undefined ? 'GET' : 'PUT',
     headers: { Authorization: `Bearer ${session?.access_token || ''}`, 'Content-Type': 'application/json' },
-    body: email === undefined ? undefined : JSON.stringify({ email })
+    body: email === undefined ? undefined : JSON.stringify({ email, cc })
   })
   const result = await response.json()
   if (!response.ok) throw new Error(result.error)
-  return result.email
+  return result
 }
 
 export function VetRecipientSettings({ clubId }) {
   const [email, setEmail] = useState(null)
+  const [cc, setCc] = useState('')
   const [saving, setSaving] = useState(false)
   const [message, setMessage] = useState('')
 
   useEffect(() => {
     let active = true
     requestVetRecipient(clubId).then(value => {
-      if (active) setEmail(value)
+      if (active) {
+        setCc(value.cc.join(', '))
+        setEmail(value.email)
+      }
     }).catch(() => {
       if (active) setMessage('Praxisadresse konnte nicht geladen werden.')
     })
@@ -33,8 +37,11 @@ export function VetRecipientSettings({ clubId }) {
     setSaving(true)
     setMessage('')
     try {
-      setEmail(await requestVetRecipient(clubId, email))
-      setMessage('E-Mail-Adresse der Tierarztpraxis gespeichert.')
+      const addresses = cc.split(/[,;]/).map(value => value.trim()).filter(Boolean)
+      const saved = await requestVetRecipient(clubId, email, addresses)
+      setEmail(saved.email)
+      setCc(saved.cc.join(', '))
+      setMessage('Empfänger der Tierarztmail gespeichert.')
     } catch (error) {
       setMessage(error.message || 'Speichern fehlgeschlagen.')
     } finally {
@@ -49,6 +56,11 @@ export function VetRecipientSettings({ clubId }) {
         <input type="email" required maxLength={254} value={email ?? ''} disabled={email === null || saving}
           onChange={event => { setEmail(event.target.value); setMessage('') }} />
       </label>
+      <label>CC-Adressen (optional)
+        <input type="text" inputMode="email" value={cc} disabled={email === null || saving}
+          aria-describedby="vet-cc-hint" onChange={event => { setCc(event.target.value); setMessage('') }} />
+      </label>
+      <p id="vet-cc-hint">Mehrere Adressen mit Komma oder Semikolon trennen. Alle Empfänger sehen die CC-Adressen und erhalten die Sammelimpfbescheinigung als PDF.</p>
       <button className="primary" type="submit" disabled={email === null || saving}>Speichern</button>
       {message && <p role="status">{message}</p>}
     </form>

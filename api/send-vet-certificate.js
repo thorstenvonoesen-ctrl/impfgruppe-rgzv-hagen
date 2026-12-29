@@ -90,8 +90,10 @@ export default async function handler(req, res) {
     const filenameDate = deutschesDatum.replaceAll('.', '-')
     const subject = `Sammelimpfbescheinigung für den Newcastle-Impftermin vom ${deutschesDatum} – Bitte um Prüfung und Unterzeichnung`
 
-    const recipient = await vetRecipient(supabase, appointment.club_id)
-    const info = await transporter.sendMail(buildVetCertificateMail(deutschesDatum, pdfContent, recipient))
+    const { email, cc } = await vetRecipient(supabase, appointment.club_id)
+    const mail = buildVetCertificateMail(deutschesDatum, pdfContent, email)
+    if (cc.length) mail.cc = cc
+    const info = await transporter.sendMail(mail)
     await supabase
       .from('vaccination_dates')
       .update({ vet_certificate_sent_at: new Date().toISOString() })
