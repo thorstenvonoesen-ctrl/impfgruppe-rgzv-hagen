@@ -119,7 +119,13 @@ export function MailCampaign({ appointment, kind, onClose }) {
         {preview.names.map((name, index) => <li key={index}>{name}</li>)}
       </ul>}
     </>}
-    {preview && <p role="status">{preview.alreadyQueued ? 'Dieser Rundversand wurde bereits vorgemerkt. Kein erneuter Versand.' : !preview.count ? 'Keine passenden Empfänger vorhanden.' : `${preview.count} Empfänger erhalten diese Nachricht. Bitte bestätigen Sie den Versand.`}</p>}
+    {preview?.alreadyQueued && <div role="status">
+      <strong>{isNew ? 'Anmeldeerinnerung' : 'Terminänderung'} vom {new Date(preview.createdAt).toLocaleString('de-DE', { timeZone: 'Europe/Berlin', dateStyle: 'medium', timeStyle: 'short' })} Uhr</strong>
+      <p>{preview.count ? `Nachrichten insgesamt: ${preview.count}` : 'Zu diesem Auftrag sind keine Zustelldaten verfügbar.'}</p>
+      {Object.entries(preview.counts || {}).map(([status, count]) => <div key={status}>{deliveryLabels[status] || status}: {count}</div>)}
+      {(preview.counts?.pending || preview.counts?.failed) ? <p>Im Versandstatus kannst du offene Zustellungen fortsetzen oder fehlgeschlagene erneut versuchen.</p> : null}
+    </div>}
+    {preview && !preview.alreadyQueued && <p role="status">{!preview.count ? 'Keine passenden Empfänger vorhanden.' : `${preview.count} Empfänger erhalten diese Nachricht. Bitte bestätigen Sie den Versand.`}</p>}
     <p role="status">{message}</p>
     {!preview && <button className="primary" disabled={busy || (!isNew && !changes.length)} onClick={() => run('preview-campaign')}>Empfänger prüfen</button>}
     {preview && !preview.alreadyQueued && <button className="primary" disabled={busy || !preview.count} onClick={() => run('send-campaign')}>{busy ? 'Wird verarbeitet …' : `Versand an ${preview.count} Empfänger bestätigen`}</button>}
@@ -127,7 +133,8 @@ export function MailCampaign({ appointment, kind, onClose }) {
   </section></div>
 }
 
-const types = [['registration','Anmeldebestätigung'],['changed','Änderungsbestätigung'],['cancelled','Stornierungsbestätigung'],['reminder-7d','7-Tage-Erinnerung'],['reminder-24h','24-Stunden-Erinnerung'],['receipt','Quittung mit PDF'],['appointment-change','Terminänderung'],['vet','Tierarztmail mit PDF'],['new-appointment','Neuer Impftermin']]
+const deliveryLabels = { pending: 'Vorgemerkt', sending: 'Wird versendet', sent: 'An Mailserver übergeben', failed: 'Fehlgeschlagen', uncertain: 'Zustellung unklar', skipped: 'Übersprungen' }
+const types = [['registration','Anmeldebestätigung'],['changed','Änderungsbestätigung'],['cancelled','Stornierungsbestätigung'],['reminder-7d','7-Tage-Erinnerung'],['reminder-24h','24-Stunden-Erinnerung'],['receipt','Quittung mit PDF'],['appointment-change','Terminänderung'],['vet','Tierarztmail mit PDF'],['new-appointment','Anmeldeerinnerung']]
 export function MailTestPanel({ clubId }) {
   const [open, setOpen] = useState(false)
   const [recipient, setRecipient] = useState(null)
@@ -186,7 +193,7 @@ export function MailTestPanel({ clubId }) {
           <tbody>{visibleDeliveries.map(row => <tr key={row.id}>
             <td>{row.participantName || (row.participant_id ? 'Anmeldung nicht mehr vorhanden' : 'Ohne einzelne Anmeldung')}<br/>{row.appointmentTitle}{row.appointmentDate ? ` · ${row.appointmentDate.split('-').reverse().join('.')}` : ''}</td>
             <td>{types.find(([kind]) => kind === row.kind)?.[1] || row.kind}</td><td>{row.recipient}</td>
-            <td>{({ pending: 'Vorgemerkt', sending: 'Wird versendet', sent: 'An Mailserver übergeben', failed: 'Fehlgeschlagen', uncertain: 'Zustellung unklar', skipped: 'Übersprungen' })[row.status] || row.status}{row.error ? ` – ${row.error}` : ''}{row.status === 'failed' && <button type="button" className="small" disabled={busy} onClick={() => run('retry-delivery', row.id)}>Erneut versuchen</button>}
+            <td>{deliveryLabels[row.status] || row.status}{row.error ? ` – ${row.error}` : ''}{row.status === 'failed' && <button type="button" className="small" disabled={busy} onClick={() => run('retry-delivery', row.id)}>Erneut versuchen</button>}
               <div role="status">{deliveryRetry?.id === row.id ? deliveryRetry.message : ''}</div>
             </td>
             <td>{row.attempts}</td><td>{new Date(row.sent_at || row.created_at).toLocaleString('de-DE')}</td>

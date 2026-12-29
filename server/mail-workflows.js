@@ -90,12 +90,20 @@ export async function handleMailCampaign(req, res, db, { transport, validateConf
   const batchKey = kind === 'new-appointment' ? `${kind}:${a.id}` : `${kind}:${a.id}:${digest(details)}`
   const existing = await db.from('mail_batches').select('id,created_at').eq('id', batchKey).maybeSingle()
   if (existing.error) throw existing.error
+  if (existing.data && action === 'preview-campaign') {
+    const rows = await allRows(() => db.from('mail_deliveries').select('event_key,status')
+      .eq('club_id', a.club_id).eq('appointment_id', a.id).eq('kind', kind).order('id'))
+    const statuses = rows.filter(row => row.event_key.startsWith(batchKey + ':')).map(row => row.status)
+    const counts = {}
+    for (const status of statuses) counts[status] = (counts[status] || 0) + 1
+    return res.status(200).json({ ...summary, alreadyQueued: true, createdAt: existing.data.created_at, count: statuses.length, counts })
+  }
   // Fail before confirming/creating any new jobs. Never contact SMTP for preview.
   if (!existing.data) validateConfig()
   const fingerprint = digest({ batchKey, details, changes: [...changes].sort(), recipients: summary ? [a.club_id, people, summary.names] : people.map(p => normalizeEmail(p.email)).sort() })
   if (action === 'preview-campaign') return res.status(200).json({ ...summary, count: people.length, alreadyQueued: Boolean(existing.data), previewToken: makePreviewToken(fingerprint), appointment: details })
   if (!checkPreviewToken(previewToken, fingerprint)) return res.status(409).json({ error: 'Vorschau abgelaufen oder Empfängerliste/Termin geändert. Bitte erneut prüfen.' })
-  if (existing.data) return res.status(409).json({ error: 'Dieser Rundversand wurde bereits vorgemerkt. Offene Zustellungen werden automatisch fortgesetzt.' })
+  if (existing.data) return res.status(409).json({ error: 'Der Auftrag existiert bereits. Bitte den Versandstatus prüfen.' })
   const deliveries = people.map(p => ({ recipient: normalizeEmail(p.email), participant_id: p.id || null, payload: { participant: p, appointment: a, options: { clubSlug: club.slug, changes } } }))
   if (!deliveries.length) return res.status(400).json({ error: 'Keine passenden Empfänger vorhanden.' })
   const queued = await db.rpc('create_mail_batch', { batch_key: batchKey, target_club: a.club_id, target_appointment: a.id, mail_kind: kind, deliveries })

@@ -152,6 +152,10 @@ try {
   assert.match(sends[0].html,/10\.01\.2098/);assert.match(sends[0].html,/fixture-club/)
   assert.equal((await request(confirmed)).code,409);assert.equal(sends.length,1)
   result=await request(body);assert.equal(result.body.alreadyQueued,true)
+  assert.deepEqual(result.body.counts,{sent:1})
+  assert.ok(result.body.createdAt)
+  assert.equal(result.body.count,1)
+  assert.equal(sends.length,1)
   result=await request({action:'mail-status',clubId:club})
   assert.equal(result.code,200);assert.equal(result.body.deliveries[0].status,'sent')
   // A club retry must not even mark another club's interrupted delivery.
@@ -178,6 +182,7 @@ try {
   assert.deepEqual(await scalar('select jsonb_agg(to_jsonb(p) order by id) from participants p'),original)
   assert.deepEqual(await scalar('select jsonb_agg(to_jsonb(d) order by id) from vaccination_dates d where id<>$1',[second]),originalDates)
   await register(second)
+  assert.deepEqual((await request(secondBody)).body.counts,{failed:1})
   await pg.query("update mail_deliveries set status='pending',next_attempt_at=now() where id=$1",[failedRow.id])
   const { deliverMail }=await import('../server/mail-delivery.js')
   assert.equal((await deliverMail(failedRow.id,{db,transport})).skipped,true)
@@ -195,6 +200,7 @@ try {
   const pending=await scalar('select id from mail_deliveries where appointment_id=$1',[target])
   assert.equal((await deliverMail(pending,{db,transport})).skipped,true)
   assert.equal(await scalar('select status from mail_deliveries where id=$1',[pending]),'skipped')
+  assert.deepEqual((await request(body)).body.counts,{skipped:1})
   assert.equal(sends.length,1)
   console.log('PASS: API preview -> PostgreSQL queue -> simulated SMTP -> status; migration twice; recipient exclusions and club isolation; duplicate retry blocked; no existing participant/date changes; no real mail.')
 } finally {await pg.close()}
