@@ -272,7 +272,7 @@ begin
      or jsonb_array_length(deliveries)=0 then
     raise exception 'Ungültiger Rundversand oder leere Empfängerliste.';
   end if;
-  if mail_kind='new-appointment' and batch_key is distinct from 'new-appointment:' || target_appointment::text then
+  if mail_kind='new-appointment' and (target_appointment is null or batch_key !~ ('^new-appointment:' || target_appointment::text || '(:repeat:[1-9][0-9]*)?$')) then
     raise exception 'Ungültiger Rundversandschlüssel.';
   end if;
   select to_jsonb(d) into a from public.vaccination_dates d where d.id=target_appointment and d.club_id=target_club for share;

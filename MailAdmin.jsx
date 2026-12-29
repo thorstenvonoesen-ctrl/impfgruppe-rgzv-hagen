@@ -81,6 +81,7 @@ export function MailCampaign({ appointment, kind, onClose }) {
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')
   const isNew = kind === 'new-appointment'
+  const history = preview?.previousBatch || (preview?.alreadyQueued ? preview : null)
   useEffect(() => {
     if (!isNew) return
     let active = true
@@ -94,10 +95,12 @@ export function MailCampaign({ appointment, kind, onClose }) {
     return () => { active = false }
   }, [appointment.id, isNew, kind])
   async function run(action) {
+    const confirmRepeat = action === 'send-campaign' && Boolean(preview?.previousBatch)
+    if (confirmRepeat && !window.confirm(`Anmeldeerinnerung für „${appointment.title}“ erneut an ${preview.count} Empfänger senden? Auch Personen, die schon eine Erinnerung erhalten haben, können dabei sein.`)) return
     setBusy(true)
     setMessage('')
     try {
-      const result = await mailRequest({ action, vaccinationDateId: appointment.id, kind, changes, previewToken: preview?.previewToken })
+      const result = await mailRequest({ action, vaccinationDateId: appointment.id, kind, changes, confirmRepeat, previewToken: preview?.previewToken })
       if (action === 'preview-campaign') setPreview(result)
       else { setPreview(null); setMessage(`${result.queued} Nachrichten neu vorgemerkt, ${result.sent} an den Mailserver übergeben, ${result.failed || 0} fehlgeschlagen, ${result.uncertain || 0} unklar. Versandstatus prüfen; offene Zustellungen können dort fortgesetzt werden.`) }
     } catch (e) { setMessage(e.message); setPreview(null) } finally { setBusy(false) }
@@ -108,27 +111,28 @@ export function MailCampaign({ appointment, kind, onClose }) {
     <p>Es werden die aktuell gespeicherten Termindaten versendet. Das Bearbeiten eines Termins allein löst keinen Versand aus.</p>
     {!isNew && <fieldset disabled={busy}><legend>Was wurde geändert?</legend>{['Datum','Uhrzeit','Treffpunkt'].map(label => <label key={label} style={{ display: 'block' }}><input type="checkbox" checked={changes.includes(label)} onChange={e => { setChanges(e.target.checked ? [...changes,label] : changes.filter(c => c !== label)); setPreview(null) }}/>{label}</label>)}</fieldset>}
     {isNew && preview && !preview.alreadyQueued && <>
+      <h3>Aktuelle Empfängervorschau</h3>
       <dl>
         <dt>Frühere Teilnehmer</dt><dd>{preview.previous}</dd>
         <dt>Davon bereits angemeldet</dt><dd>{preview.registered}</dd>
         <dt>Ohne Einwilligung oder mit Widerruf ausgeschlossen</dt><dd>{preview.withoutConsent}</dd>
         <dt>Ausgeschlossene doppelte Einträge</dt><dd>{preview.duplicates}</dd>
-        <dt>Tatsächliche E-Mail-Empfänger</dt><dd>{preview.count}</dd>
+        <dt>Noch nicht angemeldet und mit Einwilligung erreichbar</dt><dd>{preview.count}</dd>
       </dl>
       {preview.count > 0 && <ul aria-label="Vorgesehene Empfänger" tabIndex={0} style={{ maxHeight: '25vh', overflowY: 'auto' }}>
         {preview.names.map((name, index) => <li key={index}>{name}</li>)}
       </ul>}
     </>}
-    {preview?.alreadyQueued && <div role="status">
-      <strong>{isNew ? 'Anmeldeerinnerung' : 'Terminänderung'} vom {new Date(preview.createdAt).toLocaleString('de-DE', { timeZone: 'Europe/Berlin', dateStyle: 'medium', timeStyle: 'short' })} Uhr</strong>
-      <p>{preview.count ? `Nachrichten insgesamt: ${preview.count}` : 'Zu diesem Auftrag sind keine Zustelldaten verfügbar.'}</p>
-      {Object.entries(preview.counts || {}).map(([status, count]) => <div key={status}>{deliveryLabels[status] || status}: {count}</div>)}
-      {(preview.counts?.pending || preview.counts?.failed) ? <p>Im Versandstatus kannst du offene Zustellungen fortsetzen oder fehlgeschlagene erneut versuchen.</p> : null}
+    {history && <div role="status">
+      <strong>{isNew ? 'Letzte Anmeldeerinnerung' : 'Terminänderung'} vom {new Date(history.createdAt).toLocaleString('de-DE', { timeZone: 'Europe/Berlin', dateStyle: 'medium', timeStyle: 'short' })} Uhr</strong>
+      <p>{history.count ? `Nachrichten insgesamt: ${history.count}` : 'Zu diesem Auftrag sind keine Zustelldaten verfügbar.'}</p>
+      {Object.entries(history.counts || {}).map(([status, count]) => <div key={status}>{deliveryLabels[status] || status}: {count}</div>)}
+      {(history.counts?.pending || history.counts?.failed) ? <p>Im Versandstatus kannst du offene Zustellungen fortsetzen oder fehlgeschlagene erneut versuchen.</p> : null}
     </div>}
     {preview && !preview.alreadyQueued && <p role="status">{!preview.count ? 'Keine passenden Empfänger vorhanden.' : `${preview.count} Empfänger erhalten diese Nachricht. Bitte bestätigen Sie den Versand.`}</p>}
     <p role="status">{message}</p>
     {!preview && <button className="primary" disabled={busy || (!isNew && !changes.length)} onClick={() => run('preview-campaign')}>Empfänger prüfen</button>}
-    {preview && !preview.alreadyQueued && <button className="primary" disabled={busy || !preview.count} onClick={() => run('send-campaign')}>{busy ? 'Wird verarbeitet …' : `Versand an ${preview.count} Empfänger bestätigen`}</button>}
+    {preview && !preview.alreadyQueued && <button className="primary" disabled={busy || !preview.count} onClick={() => run('send-campaign')}>{busy ? 'Wird verarbeitet …' : preview.previousBatch ? 'Erneut erinnern' : `Versand an ${preview.count} Empfänger bestätigen`}</button>}
     <button className="ghost" disabled={busy} onClick={onClose}>Schließen</button>
   </section></div>
 }

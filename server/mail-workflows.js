@@ -87,27 +87,37 @@ export async function handleMailCampaign(req, res, db, { transport, validateConf
     people = [...new Map(people.filter(p => validEmail(normalizeEmail(p.email))).map(p => [normalizeEmail(p.email), p])).values()]
   }
   const details = { title: a.title, date: a.date, time: a.time, venue_name: a.venue_name, street: a.street, house_number: a.house_number, postal_code: a.postal_code, city: a.city }
-  const batchKey = kind === 'new-appointment' ? `${kind}:${a.id}` : `${kind}:${a.id}:${digest(details)}`
-  const existing = await db.from('mail_batches').select('id,created_at').eq('id', batchKey).maybeSingle()
-  if (existing.error) throw existing.error
-  if (existing.data && action === 'preview-campaign') {
-    const rows = await allRows(() => db.from('mail_deliveries').select('event_key,status')
+  const baseKey = `${kind}:${a.id}`
+  const changeKey = `${baseKey}:${digest(details)}`
+  const batches = await allRows(() => {
+    const query = db.from('mail_batches').select('id,created_at')
+      .eq('club_id', a.club_id).eq('appointment_id', a.id).eq('kind', kind)
+    return (summary ? query : query.eq('id', changeKey)).order('created_at', { ascending: false })
+  })
+  const latest = batches[0]
+  // Two previews of the same round must compete for the same unique database key.
+  const batchKey = !summary ? changeKey : latest ? `${baseKey}:repeat:${batches.length}` : baseKey
+  let previousBatch = null
+  if (latest && action === 'preview-campaign') {
+    const rows = await allRows(() => db.from('mail_deliveries').select('event_key,status,recipient')
       .eq('club_id', a.club_id).eq('appointment_id', a.id).eq('kind', kind).order('id'))
-    const statuses = rows.filter(row => row.event_key.startsWith(batchKey + ':')).map(row => row.status)
+    const statuses = rows.filter(row => row.event_key === latest.id + ':' + row.recipient).map(row => row.status)
     const counts = {}
     for (const status of statuses) counts[status] = (counts[status] || 0) + 1
-    return res.status(200).json({ ...summary, alreadyQueued: true, createdAt: existing.data.created_at, count: statuses.length, counts })
+    previousBatch = { createdAt: latest.created_at, count: statuses.length, counts }
+    if (!summary) return res.status(200).json({ alreadyQueued: true, ...previousBatch })
   }
   // Fail before confirming/creating any new jobs. Never contact SMTP for preview.
-  if (!existing.data) validateConfig()
+  if (!latest || action !== 'preview-campaign') validateConfig()
   const fingerprint = digest({ batchKey, details, changes: [...changes].sort(), recipients: summary ? [a.club_id, people, summary.names] : people.map(p => normalizeEmail(p.email)).sort() })
-  if (action === 'preview-campaign') return res.status(200).json({ ...summary, count: people.length, alreadyQueued: Boolean(existing.data), previewToken: makePreviewToken(fingerprint), appointment: details })
+  if (action === 'preview-campaign') return res.status(200).json({ ...summary, count: people.length, alreadyQueued: false, previousBatch, previewToken: makePreviewToken(fingerprint), appointment: details })
   if (!checkPreviewToken(previewToken, fingerprint)) return res.status(409).json({ error: 'Vorschau abgelaufen oder Empfängerliste/Termin geändert. Bitte erneut prüfen.' })
-  if (existing.data) return res.status(409).json({ error: 'Der Auftrag existiert bereits. Bitte den Versandstatus prüfen.' })
+  if (latest && (!summary || req.body.confirmRepeat !== true)) return res.status(409).json({ error: 'Bitte die Vorschau neu laden und den erneuten Versand bestätigen.' })
   const deliveries = people.map(p => ({ recipient: normalizeEmail(p.email), participant_id: p.id || null, payload: { participant: p, appointment: a, options: { clubSlug: club.slug, changes } } }))
   if (!deliveries.length) return res.status(400).json({ error: 'Keine passenden Empfänger vorhanden.' })
   const queued = await db.rpc('create_mail_batch', { batch_key: batchKey, target_club: a.club_id, target_appointment: a.id, mail_kind: kind, deliveries })
   if (queued.error) throw queued.error
+  if (!queued.data) return res.status(409).json({ error: 'Der Auftrag existiert bereits. Bitte die Vorschau neu laden.' })
   try {
     return res.status(200).json({ queued: queued.data ? deliveries.length : 0, alreadyQueued: !queued.data, ...await drainMail({ clubId: a.club_id, appointmentId: a.id, kind, db, transport }) })
   } catch (error) {
