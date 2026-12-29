@@ -10,7 +10,7 @@ import MembershipTariff, { tariffContext } from './MembershipTariff.jsx'
 import { deleteParticipantRegistration } from './participant-delete.js'
 import { checkedInParticipantsForVaccinationDate, dashboardStats, fetchAppointmentParticipants, isBindingRegistration } from './appointment-participants.js'
 import { bringVaccineContainer } from './appointment-preparation.js'
-import { MailCampaign, MailTestPanel } from './MailAdmin.jsx'
+import { MailCampaign, MailTestPanel, VetRecipientSettings } from './MailAdmin.jsx'
 import SignedVaccinationCertificate from './SignedVaccinationCertificate.jsx'
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -7491,6 +7491,7 @@ doc.text(`Impftermin: ${v.title} - ${v.date}`, 14, 40)
 
 </section>
       </>}
+      {activeAdminSection === 'mail' && canManageMembers && dashboardClubId && <VetRecipientSettings key={`vet-${dashboardClubId}`} clubId={dashboardClubId} />}
       {activeAdminSection === 'mail' && canManageMembers && adminClubId && <MailTestPanel key={adminClubId} clubId={adminClubId} />}
       {activeAdminSection === 'administration' && adminContext?.role === 'superadmin' && <section className="card"><h2>Administratoren verwalten</h2><button type="button" className="primary" onClick={openAdminManagement}>Adminverwaltung öffnen</button></section>}
       {activeAdminSection === 'archive' && <section id="vaccination-date-archive" className="card admin-archive-card">

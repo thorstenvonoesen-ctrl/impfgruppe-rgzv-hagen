@@ -1,6 +1,60 @@
 import React, { useCallback, useEffect, useState } from 'react'
 import { supabase } from './supabase.js'
 
+async function requestVetRecipient(clubId, email) {
+  const { data: { session } } = await supabase.auth.getSession()
+  const response = await fetch('/api/admin-vet-recipient?clubId=' + encodeURIComponent(clubId), {
+    method: email === undefined ? 'GET' : 'PUT',
+    headers: { Authorization: `Bearer ${session?.access_token || ''}`, 'Content-Type': 'application/json' },
+    body: email === undefined ? undefined : JSON.stringify({ email })
+  })
+  const result = await response.json()
+  if (!response.ok) throw new Error(result.error)
+  return result.email
+}
+
+export function VetRecipientSettings({ clubId }) {
+  const [email, setEmail] = useState(null)
+  const [saving, setSaving] = useState(false)
+  const [message, setMessage] = useState('')
+
+  useEffect(() => {
+    let active = true
+    requestVetRecipient(clubId).then(value => {
+      if (active) setEmail(value)
+    }).catch(() => {
+      if (active) setMessage('Praxisadresse konnte nicht geladen werden.')
+    })
+    return () => { active = false }
+  }, [clubId])
+
+  async function save(event) {
+    event.preventDefault()
+    setSaving(true)
+    setMessage('')
+    try {
+      setEmail(await requestVetRecipient(clubId, email))
+      setMessage('E-Mail-Adresse der Tierarztpraxis gespeichert.')
+    } catch (error) {
+      setMessage(error.message || 'Speichern fehlgeschlagen.')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return <section className="card">
+    <h2>Tierarztpraxis</h2>
+    <form onSubmit={save}>
+      <label>E-Mail-Adresse der Tierarztpraxis
+        <input type="email" required maxLength={254} value={email ?? ''} disabled={email === null || saving}
+          onChange={event => { setEmail(event.target.value); setMessage('') }} />
+      </label>
+      <button className="primary" type="submit" disabled={email === null || saving}>Speichern</button>
+      {message && <p role="status">{message}</p>}
+    </form>
+  </section>
+}
+
 async function mailRequest(body) {
   const { data: { session } } = await supabase.auth.getSession()
   const response = await fetch('/api/send-reminder-emails', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session?.access_token || ''}` }, body: JSON.stringify(body) })

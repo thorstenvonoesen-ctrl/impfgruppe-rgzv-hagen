@@ -2,7 +2,7 @@ import { clubMailTransporter as transporter, mailFrom } from '../server/mail-tra
 import { emailSignatureHtml } from '../server/_email-signature.js'
 import { createAdminSupabase, getBearerToken } from '../server/_supabase-admin.js'
 
-const TEST_RECIPIENT = 'thorsten-von-oesen@t-online.de'
+import { vetRecipient } from '../server/vet-recipient.js'
 
 
 
@@ -90,7 +90,8 @@ export default async function handler(req, res) {
     const filenameDate = deutschesDatum.replaceAll('.', '-')
     const subject = `Sammelimpfbescheinigung für den Newcastle-Impftermin vom ${deutschesDatum} – Bitte um Prüfung und Unterzeichnung`
 
-    const info = await transporter.sendMail(buildVetCertificateMail(deutschesDatum, pdfContent, process.env.VET_RECIPIENT_EMAIL || TEST_RECIPIENT))
+    const recipient = await vetRecipient(supabase, appointment.club_id)
+    const info = await transporter.sendMail(buildVetCertificateMail(deutschesDatum, pdfContent, recipient))
     await supabase
       .from('vaccination_dates')
       .update({ vet_certificate_sent_at: new Date().toISOString() })
