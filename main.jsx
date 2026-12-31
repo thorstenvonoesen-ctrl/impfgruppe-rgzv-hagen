@@ -1450,12 +1450,12 @@ export function ClubSelect({ heroVisual, preview = false }) {
           </div>}
         </section>
 
-        <LiveSignupStats club={currentClub} preview={preview} />
         <section className="contact-strip">
           <div><h2>Noch Fragen zur ND-Impfung?</h2><p>Wir helfen bei Anmeldung, Bezahlung und Impfbescheinigung.</p></div>
           <a className="landing-button landing-button-primary" href="#kontakt">Kontakt aufnehmen →</a>
         </section>
 
+        <LiveSignupStats club={currentClub} preview={preview} />
         <section className="landing-editorial" aria-label="Informationen zur Impfung und zum Check-in">
           <article className="landing-newcastle-feature">
             <span className="landing-editorial-kicker">Gesundheit im Bestand</span>
