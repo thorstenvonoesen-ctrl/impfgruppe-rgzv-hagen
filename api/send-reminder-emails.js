@@ -1,3 +1,4 @@
+import { contactSummary } from '../server/contact.js'
 import { vetRecipient, validVetEmail } from '../server/vet-recipient.js'
 import { authorizeMailAdmin, handleMailCampaign, isCronRequest, runReminderCron } from '../server/mail-workflows.js'
 import { sendTestMail, testRecipient } from '../server/mail-test.js'
@@ -44,7 +45,7 @@ async function authenticateAdmin(req, supabase, clubId) {
   const authorized = (memberships || []).some(
     membership => membership.role === 'superadmin' || String(membership.club_id) === String(clubId)
   )
-  return authorized ? userResult.user : null
+  return authorized ? { canReadContacts: memberships.some(m=>m.role==='superadmin'||(m.role==='clubadmin' && m.club_id===clubId)) } : null
 }
 
 async function handleSmartAssistant(req, res, supabase) {
@@ -152,6 +153,19 @@ async function handleSmartAssistant(req, res, supabase) {
     addTask('red', 'payment-missing', 'Keine Zahlungsart vollständig konfiguriert', 'PayPal oder Stripe muss serverseitig eingerichtet sein.', 'system', 'Konfiguration prüfen')
   }
 
+  let contactCount=0
+  if(user.canReadContacts && club?.slug==='rgzv-hagen'){
+    try {
+      const summary=await contactSummary(supabase,clubId)
+      contactCount=summary.count
+      if(contactCount) addTask(summary.overdue?'red':'yellow','contact-open',
+        contactCount===1?'Eine offene Kontaktanfrage':contactCount+' offene Kontaktanfragen',
+        summary.overdue?'Mindestens eine Anfrage wartet seit über 48 Stunden.':'Bitte prüfen Sie den Posteingang.',
+        'contact','Anfragen bearbeiten')
+    } catch {
+      addTask('yellow','contact-error','Posteingang nicht erreichbar','Kontaktanfragen konnten nicht geprüft werden.','contact','Posteingang öffnen')
+    }
+  }
   const priorityOrder = { red: 0, yellow: 1 }
   tasks.sort((first, second) => priorityOrder[first.priority] - priorityOrder[second.priority])
   const status = tasks.some(task => task.priority === 'red')
@@ -161,6 +175,7 @@ async function handleSmartAssistant(req, res, supabase) {
       : 'green'
   return res.status(200).json({
     status,
+    contactCount,
     taskCount: tasks.length,
     tasks,
     checkedAt: new Date().toISOString()

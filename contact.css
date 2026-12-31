@@ -1,0 +1,98 @@
+.contact-page {
+  width: min(680px, 94%);
+  margin: 32px auto;
+}
+.contact-box,
+.contact-inbox,
+.contact-box form,
+.contact-box label {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+}
+.contact-box {
+  padding: clamp(18px, 4vw, 32px);
+  overflow-wrap: anywhere;
+}
+.contact-box form {
+  margin-top: 12px;
+}
+.contact-box :is(h1, h2, h3, p) {
+  margin: 0;
+}
+.contact-box label {
+  gap: 6px;
+  font-size: 15px;
+  font-weight: 600;
+}
+.contact-box :is(input:not([type='checkbox'], [hidden]), select, textarea) {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  font: inherit;
+  font-weight: 400;
+  padding: 12px;
+  border: 1px solid #bacbd8;
+  border-radius: 10px;
+  background: white;
+  color: #163751;
+}
+.contact-box label.contact-check {
+  grid-template-columns: auto 1fr;
+  align-items: start;
+  font-weight: 400;
+}
+.contact-check input {
+  width: 18px;
+  height: 18px;
+}
+.contact-pair {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(210px, 100%), 1fr));
+  gap: 12px;
+}
+.contact-message {
+  white-space: pre-wrap;
+  padding: 16px;
+  background: #f2f7fa;
+  border-radius: 12px;
+}
+.contact-actions,
+.contact-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+}
+.contact-strip {
+  background: #fff;
+  border: 1px solid #d5e4ec;
+  border-radius: 20px;
+  padding: 20px 24px;
+  justify-content: space-between;
+}
+.contact-strip h2 {
+  font-size: 20px;
+  margin: 0 0 6px;
+}
+.contact-strip p {
+  margin: 0;
+}
+.contact-inbox {
+  grid-column: 1/-1;
+}
+.contact-inbox summary {
+  cursor: pointer;
+  font-weight: 700;
+}
+.contact-inbox [role='alert'],
+.contact-page [role='alert'] {
+  color: #a51b26;
+}
+.contact-count {
+  background: #b32232;
+  color: white;
+  padding: 2px 7px;
+  border-radius: 12px;
+  margin-left: 6px;
+}

@@ -10,6 +10,7 @@ import MembershipTariff, { tariffContext } from './MembershipTariff.jsx'
 import { deleteParticipantRegistration } from './participant-delete.js'
 import { checkedInParticipantsForVaccinationDate, dashboardStats, fetchAppointmentParticipants, isBindingRegistration } from './appointment-participants.js'
 import { bringVaccineContainer } from './appointment-preparation.js'
+import { Contact, Inbox } from './Contact.jsx'
 import { MailCampaign, MailTestPanel, VetRecipientSettings } from './MailAdmin.jsx'
 import SignedVaccinationCertificate from './SignedVaccinationCertificate.jsx'
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
@@ -273,6 +274,8 @@ const [showForm, setShowForm] = useState(false)
   if (page === '#lust-auf-verein') return <LustAufVerein />
   if (page === '#quiz') return <PoultryQuiz />
 if (page === '#signup') return <PublicSignup />
+  if (page === '#kontakt') return <div className="page"><Header/><Contact/><Footer/></div>
+  if (page.startsWith('#admin-kontakt/')) return <Admin />
   if (page === '#admin') return <Admin />
   if (page === '#datenschutz') return <Datenschutz />
   if (page === '#impressum') return <Impressum />
@@ -1448,6 +1451,10 @@ export function ClubSelect({ heroVisual, preview = false }) {
         </section>
 
         <LiveSignupStats club={currentClub} preview={preview} />
+        <section className="contact-strip">
+          <div><h2>Noch Fragen zur ND-Impfung?</h2><p>Wir helfen bei Anmeldung, Bezahlung und Impfbescheinigung.</p></div>
+          <a className="landing-button landing-button-primary" href="#kontakt">Kontakt aufnehmen →</a>
+        </section>
 
         <section className="landing-editorial" aria-label="Informationen zur Impfung und zum Check-in">
           <article className="landing-newcastle-feature">
@@ -5012,6 +5019,7 @@ if (!showForm) {
                   ? `${animalTotal} Tiere zur Newcastle-Impfung anmelden`
                   : 'Zur Newcastle-Impfung anmelden'}
           </button>
+          <a href="#kontakt" target="_blank" rel="noreferrer">Probleme bei der Anmeldung? Kontakt aufnehmen ↗</a>
           {message && <p className="message">{message}</p>}
           </section>
         </form>
@@ -5950,10 +5958,12 @@ function AdminDashboard({ onLogout, logoutError, adminContext }) {
   const [deletingParticipantId, setDeletingParticipantId] = useState(null)
   const [participantDeleteFeedback, setParticipantDeleteFeedback] = useState(null)
   const [tariffCorrection, setTariffCorrection] = useState({ participantId: null, feedback: null })
-  const [activeAdminSection, setActiveAdminSection] = useState('overview')
+  const [activeAdminSection, setActiveAdminSection] = useState(location.hash.startsWith('#admin-kontakt/') && ['clubadmin','superadmin'].includes(adminContext?.role) ? 'contact' : 'overview')
   const adminSections = [
     ['overview', 'Übersicht'], ['checkin', 'Check-in'], ['appointments', 'Impftermine'],
-    ['participants', 'Teilnehmer'], ['archive', 'Archiv'],
+    ['participants', 'Teilnehmer'],
+    ...(['clubadmin','superadmin'].includes(adminContext?.role) ? [['contact','Kontaktanfragen']] : []),
+    ['archive', 'Archiv'],
     ...(['clubadmin', 'superadmin'].includes(adminContext?.role) ? [['mail', 'Versandstatus']] : []),
     ...(adminContext?.role === 'superadmin' ? [['administration', 'Adminverwaltung']] : []),
     ...(['clubadmin', 'superadmin'].includes(adminContext?.role) ? [['members', 'Mitglieder']] : [])
@@ -6407,6 +6417,11 @@ const [selectedClub, setSelectedClub] = useState(null)
     if (task.action === 'participants') {
       if (task.id === 'open-payments') setStatusFilter('open')
       setActiveAdminSection('participants')
+      return
+    }
+    if (task.action === 'contact') {
+      history.replaceState(null,'','#admin')
+      setActiveAdminSection('contact')
       return
     }
     if (task.action === 'vet-settings') {
@@ -7280,6 +7295,7 @@ doc.text(`Impftermin: ${v.title} - ${v.date}`, 14, 40)
           className={activeAdminSection === id ? 'active' : ''} aria-current={activeAdminSection === id ? 'page' : undefined}
           onClick={() => { setActiveAdminSection(id); if (id === 'administration') openAdminManagement() }}>
           <span>{String(index + 1).padStart(2, '0')}</span>{label}
+          {id==='contact' && smartAssistant?.contactCount>0 && <b className="contact-count">{smartAssistant.contactCount}</b>}
         </button>)}
       </nav>
       <div className="admin-workspace-nav-bottom">
@@ -7509,6 +7525,7 @@ doc.text(`Impftermin: ${v.title} - ${v.date}`, 14, 40)
 
 </section>
       </>}
+      {activeAdminSection === 'contact' && canManageMembers && <Inbox onChange={()=>loadSmartAssistant(true)}/>}
       {activeAdminSection === 'mail' && canManageMembers && dashboardClubId && <VetRecipientSettings key={`vet-${dashboardClubId}`} clubId={dashboardClubId} onSaved={() => loadSmartAssistant()} />}
       {activeAdminSection === 'mail' && canManageMembers && adminClubId && <MailTestPanel key={adminClubId} clubId={adminClubId} />}
       {activeAdminSection === 'administration' && adminContext?.role === 'superadmin' && <section className="card"><h2>Administratoren verwalten</h2><button type="button" className="primary" onClick={openAdminManagement}>Adminverwaltung öffnen</button></section>}
@@ -7991,6 +8008,8 @@ function Datenschutz() {
       <main className="card legal-document">
         
 
+ <h2>Kontaktformular</h2>
+ <p>Der RGZV Hagen speichert Ihren Namen, Ihre E-Mail-Adresse, Ihr Anliegen und Ihre Nachricht sowie freiwillige Angaben zu Telefon und Impftermin, um Ihre Anfrage zu bearbeiten. Berechtigte Administratoren können die Anfrage und die Antwort einsehen. Sie erhalten eine Eingangsbestätigung und unsere Antwort per E-Mail. Zum Schutz vor Missbrauch begrenzen wir Anfragen anhand von Prüfwerten aus IP- und E-Mail-Adresse.</p>
  <h2>Datenschutzerklärung für das Anmeldeformular</h2>
 
 <p>
@@ -8546,7 +8565,7 @@ function Footer({ showDeveloper = false }) {
       <a href="#impressum" style={{ color: '#ffffff' }}>
         Impressum
       </a>
-      {showDeveloper && <>{' | '}<a href="mailto:kontakt@rgzv-hagen-westfalen.de">Kontakt</a></>}
+      {' | '}<a href="#kontakt" style={{color:'#fff'}}>Kontakt</a>
       {showDeveloper && (
         <div className="footer-signature">
           Entwickelt von <span>Thorsten von Oesen</span> · Konzeption, Entwicklung &amp; Design
