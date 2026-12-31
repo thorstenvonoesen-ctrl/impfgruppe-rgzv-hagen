@@ -66,7 +66,11 @@ export function Contact() {
         ) : (
           <>
             <h1>Kontakt zum RGZV Hagen</h1>
-            <p>Wie können wir Ihnen bei der ND-Impfung helfen?</p>
+            <div style={{ display: 'grid', gap: '12px' }}>
+              <p>Haben Sie Fragen, benötigen Sie Unterstützung oder möchten Sie uns einfach etwas mitteilen? Dann sind Sie hier genau richtig!</p>
+              <p>Wählen Sie Ihr Anliegen aus und schreiben Sie uns eine Nachricht. Wir nehmen uns gerne Zeit für Ihr Anliegen und melden uns so schnell wie möglich bei Ihnen zurück.</p>
+              <p><strong>Wir freuen uns auf Ihre Nachricht!</strong></p>
+            </div>
             <form onSubmit={submit}>
               <div className="contact-pair">
                 <label>
