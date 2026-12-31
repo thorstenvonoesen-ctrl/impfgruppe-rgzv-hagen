@@ -2,7 +2,7 @@ import { clubMailTransporter as transporter, mailFrom } from '../server/mail-tra
 import { emailSignatureHtml } from '../server/_email-signature.js'
 import { createAdminSupabase, getBearerToken } from '../server/_supabase-admin.js'
 
-import { vetRecipient } from '../server/vet-recipient.js'
+import { vetRecipient, validVetEmail } from '../server/vet-recipient.js'
 
 
 
@@ -91,6 +91,7 @@ export default async function handler(req, res) {
     const subject = `Sammelimpfbescheinigung für den Newcastle-Impftermin vom ${deutschesDatum} – Bitte um Prüfung und Unterzeichnung`
 
     const { email, cc } = await vetRecipient(supabase, appointment.club_id)
+    if (!validVetEmail(email)) return res.status(422).json({ error: 'Bitte eine gültige E-Mail-Adresse unter Tierarztpraxis hinterlegen.' })
     const mail = buildVetCertificateMail(deutschesDatum, pdfContent, email)
     if (cc.length) mail.cc = cc
     const info = await transporter.sendMail(mail)

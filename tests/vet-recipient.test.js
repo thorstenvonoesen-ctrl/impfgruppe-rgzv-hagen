@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import assistant from '../api/send-reminder-emails.js'
 import settings from '../api/admin-vet-recipient.js'
 import send, { buildVetCertificateMail } from '../api/send-vet-certificate.js'
 import { clubMailTransporter } from '../server/mail-transport.js'
@@ -37,7 +38,9 @@ test('Praxisadresse nach Verein, Adminrechten und Versandzeitpunkt', async t => 
         const row = addresses.get(query.get('club_id').slice(3))
         return Response.json(row ? [row] : [])
       }
-      case 'vaccination_dates': return Response.json({ id: 1, date: datum, club_id: 'a' })
+      case 'clubs': return Response.json({})
+      case 'vaccination_dates': if (query.has('order')) return Response.json([])
+        return Response.json({ id: 1, date: datum, club_id: 'a' })
       case 'participants': return Response.json([{ id: 2 }])
       default: throw new Error('Unerwarteter Aufruf')
     }
@@ -52,6 +55,12 @@ test('Praxisadresse nach Verein, Adminrechten und Versandzeitpunkt', async t => 
     assert.equal(res.code, status)
     return res.body
   }
+  async function warning(clubId) {
+    const res = { setHeader() {}, status(code) { this.code = code; return this }, json(body) { this.body = body } }
+    await assistant({ method: 'POST', headers, body: { action: 'smart-assistant', clubId } }, res)
+    assert.equal(res.code, 200)
+    return res.body.tasks.find(task => task.id === 'vet-email-missing')
+  }
   const next = 'neu@example.invalid'
   await request('a', undefined, 401, {})
   await request('b', undefined, 403)
@@ -61,7 +70,10 @@ test('Praxisadresse nach Verein, Adminrechten und Versandzeitpunkt', async t => 
   await request('a', next, 403)
   role = 'clubadmin'
   for (const invalid of ['', 'x@', 'a@b.c,x@y.de', 'x..y@test.de', 'x@-test.de']) await request('a', invalid, 400)
-  assert.deepEqual(await request('a'), { email: env.VET_RECIPIENT_EMAIL, cc: [] })
+  assert.deepEqual(await request('a'), { email: '', cc: [] })
+  assert.equal((await warning('a')).action, 'vet-settings')
+  addresses.set('a', { email: 'x@-test.de', cc: [] })
+  assert.ok(await warning('a'))
   await request('a', 'erste@example.invalid')
   await request('a', next)
   assert.deepEqual(await request('a'), { email: next, cc: [] })
@@ -72,7 +84,10 @@ test('Praxisadresse nach Verein, Adminrechten und Versandzeitpunkt', async t => 
   }
   assert.deepEqual(await request('a'), { email: next, cc })
   role = 'superadmin'
-  assert.deepEqual(await request('b'), { email: env.VET_RECIPIENT_EMAIL, cc: [] })
+  assert.deepEqual(await request('b'), { email: '', cc: [] })
+  delete process.env.VET_RECIPIENT_EMAIL
+  assert.equal(await warning('a'), undefined)
+  assert.ok(await warning('b'))
   await request('b', 'andere@example.invalid')
   assert.equal(sent.length, 0)
   const body = { datum, vaccinationDateId: 1, participantIds: [2], pdfData: 'YWJj', clubId: 'b' }
@@ -84,5 +99,8 @@ test('Praxisadresse nach Verein, Adminrechten und Versandzeitpunkt', async t => 
   await request('a', next, 200, headers, [])
   assert.deepEqual(await request('a'), { email: next, cc: [] })
   await send({ method: 'POST', headers, body }, res)
+  addresses.delete('a')
+  await send({ method: 'POST', headers, body }, res)
+  assert.equal(res.code, 422)
   assert.deepEqual(sent, [{ ...mail, cc }, mail])
 })

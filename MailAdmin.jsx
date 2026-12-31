@@ -13,7 +13,7 @@ async function requestVetRecipient(clubId, email, cc) {
   return result
 }
 
-export function VetRecipientSettings({ clubId }) {
+export function VetRecipientSettings({ clubId, onSaved }) {
   const [email, setEmail] = useState(null)
   const [cc, setCc] = useState('')
   const [saving, setSaving] = useState(false)
@@ -41,6 +41,7 @@ export function VetRecipientSettings({ clubId }) {
       const saved = await requestVetRecipient(clubId, email, addresses)
       setEmail(saved.email)
       setCc(saved.cc.join(', '))
+      onSaved()
       setMessage('Empfänger der Tierarztmail gespeichert.')
     } catch (error) {
       setMessage(error.message || 'Speichern fehlgeschlagen.')
@@ -49,7 +50,7 @@ export function VetRecipientSettings({ clubId }) {
     }
   }
 
-  return <section className="card">
+  return <section id="vet-settings" className="card">
     <h2>Tierarztpraxis</h2>
     <form onSubmit={save}>
       <label>E-Mail-Adresse der Tierarztpraxis

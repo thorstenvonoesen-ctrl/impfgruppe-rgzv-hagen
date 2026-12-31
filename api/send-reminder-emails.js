@@ -1,3 +1,4 @@
+import { vetRecipient, validVetEmail } from '../server/vet-recipient.js'
 import { authorizeMailAdmin, handleMailCampaign, isCronRequest, runReminderCron } from '../server/mail-workflows.js'
 import { sendTestMail, testRecipient } from '../server/mail-test.js'
 import { drainMail } from '../server/mail-delivery.js'
@@ -55,11 +56,13 @@ async function handleSmartAssistant(req, res, supabase) {
   const [
     { data: club, error: clubError },
     { data: participants, error: participantsError },
-    { data: appointments, error: appointmentsError }
+    { data: appointments, error: appointmentsError },
+    recipient
   ] = await Promise.all([
     supabase.from('clubs').select('*').eq('id', clubId).single(),
     supabase.from('participants').select('id, firstname, lastname, email, phone, animal_type, animal_count, vaccine, payment_status, payment_method, registration_status, vaccination_date_id').eq('club_id', clubId),
-    loadActiveAppointments(supabase, clubId)
+    loadActiveAppointments(supabase, clubId),
+    vetRecipient(supabase, clubId)
   ])
   if (clubError || participantsError || appointmentsError) {
     throw clubError || participantsError || appointmentsError
@@ -140,8 +143,8 @@ async function handleSmartAssistant(req, res, supabase) {
   if (missingClubFields.length) {
     addTask('red', 'club-data-missing', 'Kritische Vereinsdaten fehlen', 'Vereinsname oder Vereinskennung ist nicht vollständig hinterlegt.', 'club', 'Vereinsdaten öffnen')
   }
-  if (!process.env.VET_RECIPIENT_EMAIL) {
-    addTask('yellow', 'vet-email-missing', 'Tierarzt-E-Mail nicht konfiguriert', 'Für den produktiven Versand muss VET_RECIPIENT_EMAIL hinterlegt werden.', 'system', 'Konfiguration prüfen')
+  if (!validVetEmail(recipient.email)) {
+    addTask('yellow', 'vet-email-missing', 'Tierarzt-E-Mail nicht konfiguriert', 'Bitte unter Tierarztpraxis eine gültige E-Mail-Adresse für diesen Verein hinterlegen.', 'vet-settings', 'Konfiguration prüfen')
   }
   const paypalConfigured = Boolean(process.env.PAYPAL_CLIENT_ID && process.env.PAYPAL_SECRET)
   const stripeConfigured = Boolean(process.env.STRIPE_SECRET_KEY)

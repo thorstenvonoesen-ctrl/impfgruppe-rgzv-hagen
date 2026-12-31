@@ -6372,20 +6372,33 @@ const [selectedClub, setSelectedClub] = useState(null)
     return result
   }
 
+  const assistantRequest = useRef(0)
+  const assistantClub = useRef(dashboardClubId)
+  useEffect(() => {
+    assistantClub.current = dashboardClubId
+    assistantRequest.current++
+    setSmartAssistant(null)
+    loadSmartAssistant()
+  }, [dashboardClubId])
+
   async function loadSmartAssistant(silent = false) {
-    if (!dashboardClubId) return
+    if (!dashboardClubId || dashboardClubId !== assistantClub.current) return
+    const request = ++assistantRequest.current
     if (!silent) {
       setSmartAssistantLoading(true)
       setSmartAssistantError('')
     }
     try {
       const result = await adminDashboardRequest('smart-assistant', { clubId: dashboardClubId })
+      if (request !== assistantRequest.current) return
+      setSmartAssistantError('')
       setSmartAssistant(result)
     } catch (error) {
+      if (request !== assistantRequest.current) return
       console.error('Vereins-Ampel konnte nicht geladen werden:', error)
       setSmartAssistantError('Die Vereins-Ampel konnte derzeit nicht geladen werden.')
     } finally {
-      if (!silent) setSmartAssistantLoading(false)
+      if (request === assistantRequest.current) setSmartAssistantLoading(false)
     }
   }
 
@@ -6394,6 +6407,11 @@ const [selectedClub, setSelectedClub] = useState(null)
     if (task.action === 'participants') {
       if (task.id === 'open-payments') setStatusFilter('open')
       setActiveAdminSection('participants')
+      return
+    }
+    if (task.action === 'vet-settings') {
+      setActiveAdminSection('mail')
+      requestAnimationFrame(() => document.getElementById('vet-settings')?.scrollIntoView({ block: 'center' }))
       return
     }
     if (task.action === 'vet') {
@@ -7491,7 +7509,7 @@ doc.text(`Impftermin: ${v.title} - ${v.date}`, 14, 40)
 
 </section>
       </>}
-      {activeAdminSection === 'mail' && canManageMembers && dashboardClubId && <VetRecipientSettings key={`vet-${dashboardClubId}`} clubId={dashboardClubId} />}
+      {activeAdminSection === 'mail' && canManageMembers && dashboardClubId && <VetRecipientSettings key={`vet-${dashboardClubId}`} clubId={dashboardClubId} onSaved={() => loadSmartAssistant()} />}
       {activeAdminSection === 'mail' && canManageMembers && adminClubId && <MailTestPanel key={adminClubId} clubId={adminClubId} />}
       {activeAdminSection === 'administration' && adminContext?.role === 'superadmin' && <section className="card"><h2>Administratoren verwalten</h2><button type="button" className="primary" onClick={openAdminManagement}>Adminverwaltung öffnen</button></section>}
       {activeAdminSection === 'archive' && <section id="vaccination-date-archive" className="card admin-archive-card">
