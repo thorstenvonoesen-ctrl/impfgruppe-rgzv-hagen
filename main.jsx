@@ -15,7 +15,7 @@ import { MailCampaign, MailTestPanel, VetRecipientSettings } from './MailAdmin.j
 import SignedVaccinationCertificate from './SignedVaccinationCertificate.jsx'
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
-import { Syringe, ShieldCheck, Users, Euro, Download, Search, Lock, LogOut, CalendarDays, Navigation, FileText, Mail, QrCode, Check, ScanLine } from 'lucide-react'
+import { Syringe, ShieldCheck, Users, Euro, Download, Search, Lock, LogOut, CalendarDays, Navigation, FileText, Mail, QrCode, Check, ScanLine, Info, ChevronDown } from 'lucide-react'
 import jsPDF from 'jspdf'
 import autoTable from 'jspdf-autotable'
 import QRCode from 'qrcode'
@@ -709,6 +709,49 @@ function InteractiveStatCard({ className, icon, label, value, loading, children,
       </div>
       {!loading && children}
     </div>
+  )
+}
+
+const hagenNumber = [
+  ['276', 'Deutschland', '#166534'],
+  ['05', 'Nordrhein-Westfalen', '#1d4ed8'],
+  ['9', 'Regierungsbezirk Arnsberg', '#7e22ce'],
+  ['14', 'Kreisfreie Stadt Hagen', '#9d174d'],
+  ['000', 'Gemeindeschlüssel innerhalb der kreisfreien Stadt', '#92400e'],
+  ['1234', 'Individuelle Betriebskennnummer (fiktives Beispiel)', '#0e6875'],
+]
+
+function RegistrationNumberHelp() {
+  return (
+    <details className="registration-help">
+      <summary>
+        <Info size={19} aria-hidden="true"/>
+        Wie setzt sich meine Betriebsregistriernummer zusammen?
+        <ChevronDown size={18} aria-hidden="true"/>
+      </summary>
+      <div className="registration-guide">
+        <strong>Beispiel für einen Tierhalter in Hagen</strong>
+        <div className="registration-digits" aria-hidden="true">
+          {hagenNumber.map(([digits, , color]) => <b key={digits} style={{backgroundColor: color}}>{digits}</b>)}
+        </div>
+        <dl>
+          {hagenNumber.map(([digits, meaning, color]) => (
+            <div key={digits}>
+              <dt style={{backgroundColor: color}}>{digits}</dt>
+              <dd>{meaning}</dd>
+            </div>
+          ))}
+        </dl>
+        <div className="registration-note">
+          <strong>Wichtig</strong>
+          <div>Sollte Ihre Betriebsregistriernummer in den Unterlagen der Tierseuchenkasse nur 12 Ziffern umfassen und mit 05 beginnen, ergänzen Sie einfach die Länderkennung 276 am Anfang.</div>
+          <div className="registration-example"><span>059140001234</span> → <span><strong>276</strong>059140001234</span></div>
+          <div>Die vollständige Betriebsregistriernummer besteht aus <strong>15 Ziffern</strong>.</div>
+          <div>Bitte verwechseln Sie diese nicht mit Ihrer persönlichen, achtstelligen Tierseuchenkassennummer.</div>
+        </div>
+        <a href="https://www.landwirtschaftskammer.de/Landwirtschaft/tierseuchenkasse/nummer/index.htm" target="_blank" rel="noopener noreferrer">Quelle: Landwirtschaftskammer NRW</a>
+      </div>
+    </details>
   )
 }
 
@@ -4903,12 +4946,13 @@ if (!showForm) {
             <div className="signup-fields-row signup-holder-row">
               <Input label="Telefon" name="phone" value={form.phone} onChange={update}/>
               <label htmlFor="signup-tsk-number">
-                <span>TSK-Betriebsnummer <span aria-hidden="true">*</span></span>
+                <span>Betriebsregistriernummer (HIT-/VVVO-Nummer) <span aria-hidden="true">*</span></span>
                 <input id="signup-tsk-number" name="tsk_number" inputMode="numeric" pattern="27605[0-9]+"
-                  title="Die TSK-Betriebsnummer muss mit 27605 beginnen und darf nur Ziffern enthalten."
+                  title="Die Betriebsregistriernummer muss mit 27605 beginnen und darf nur Ziffern enthalten."
                   aria-describedby="signup-tsk-hint" value={form.tsk_number} onChange={update} required/>
                 <small id="signup-tsk-hint" className="signup-input-hint">Muss mit 27605 beginnen. Nur Ziffern.</small>
               </label>
+              <RegistrationNumberHelp/>
               <div hidden>
                 <Input label="Mitgliedercode (optional)" name="member_code" value={form.member_code} onChange={update}/>
               </div>

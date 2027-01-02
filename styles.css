@@ -8575,3 +8575,41 @@ footer a { color: var(--aurora-blue) !important; }
   .checkin-scan-result .checkin-payment-warning dl { grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px; }
   .checkin-scan-result .checkin-payment-warning { gap:10px; }
 }
+.registration-help {
+  grid-column: 1 / -1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  border: 1px solid #b6daca;
+  border-radius: 10px;
+  background: #effaf4;
+  color: #203d34;
+  font-size: 14px;
+  line-height: 1.5;
+}
+.registration-help summary {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 8px;
+  padding: 12px;
+  cursor: pointer;
+  color: #095b40;
+  font-weight: 700;
+}
+.registration-help summary::-webkit-details-marker { display: none; }
+.registration-help summary:hover, .registration-guide a { color: #075139; text-decoration: underline; }
+.registration-help[open] summary svg:last-child { transform: rotate(180deg); }
+.registration-guide { padding: 12px; background: white; border-radius: 0 0 10px 10px; }
+.registration-digits { display: flex; gap: 3px; margin: 10px 0; }
+.registration-digits b, .registration-guide dt {
+  color: white;
+  text-align: center;
+  font: bold 1em/2 monospace;
+  border-radius: 5px;
+}
+.registration-digits b { flex: auto; }
+.registration-guide dl, .registration-note { display: grid; gap: 7px; margin: 12px 0; }
+.registration-guide dl div { display: grid; grid-template-columns: 6ch 1fr; gap: 10px; align-items: start; }
+.registration-guide dd { margin: 3px 0 0; }
+.registration-note { padding: 10px; background: #fff7df; color: #633709; border-left: 4px solid #db9114; border-radius: 6px; }
+.registration-example { display: flex; flex-wrap: wrap; gap: 5px; font-family: monospace; }
